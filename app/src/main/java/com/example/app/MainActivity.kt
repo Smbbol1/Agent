@@ -58,6 +58,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var layoutLiveErrorBanner: LinearLayout
     private lateinit var tvLiveErrorMsg: TextView
     private lateinit var btnTermuxGit: Button
+    private lateinit var btnTermuxAuto: Button
+    private var termuxAutoPaste = true
     private var lastAutoExecHash = 0
 
     private val platforms = mutableListOf<AiPlatform>()
@@ -129,6 +131,7 @@ class MainActivity : AppCompatActivity() {
         prefs = getSharedPreferences("agentm_prefs", MODE_PRIVATE)
         googleAccountOn = prefs.getBoolean("google_account_on", true)
         rememberFileManager = prefs.getBoolean("remember_file_manager", false)
+        termuxAutoPaste = prefs.getBoolean("termux_auto_paste", true)
 
         platforms.addAll(loadCatalog())
         val lp = prefs.getString("last_platform_id", null)
@@ -158,6 +161,8 @@ class MainActivity : AppCompatActivity() {
         layoutLiveErrorBanner = findViewById(R.id.layoutLiveErrorBanner)
         tvLiveErrorMsg = findViewById(R.id.tvLiveErrorMsg)
         btnTermuxGit = findViewById(R.id.btnTermuxGit)
+        btnTermuxAuto = findViewById(R.id.btnTermuxAuto)
+        updateTermuxAutoLabel()
         updateTermuxFolderLabel()
 
         switchGoogleAccount.isChecked = googleAccountOn
@@ -356,6 +361,8 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnContextVault).setOnClickListener { showContextVaultDialog() }
         btnTermuxGit.setOnClickListener { showQuickRepoPicker() }
         btnTermuxGit.setOnLongClickListener { showTermuxDeployDialog(); true }
+        btnTermuxAuto.setOnClickListener { termuxAutoPaste = !termuxAutoPaste; prefs.edit().putBoolean("termux_auto_paste", termuxAutoPaste).apply(); updateTermuxAutoLabel() }
+        btnTermuxAuto.setOnClickListener { termuxAutoPaste = !termuxAutoPaste; prefs.edit().putBoolean("termux_auto_paste", termuxAutoPaste).apply(); updateTermuxAutoLabel() }
         findViewById<ImageButton>(R.id.btnUpdateCatalog).setOnClickListener {
             Toast.makeText(this, "Vinculos verificados", Toast.LENGTH_SHORT).show()
         }
@@ -512,6 +519,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentRepoPath(): String = prefs.getString("termux_repo_root", "/data/data/com.termux/files/home/Agent") ?: "/data/data/com.termux/files/home/Agent"
 
+    private fun updateTermuxAutoLabel() { btnTermuxAuto.text = if (termuxAutoPaste) "Auto ON" else "Auto OFF"; btnTermuxAuto.setTextColor(ContextCompat.getColor(this, if (termuxAutoPaste) R.color.accent_blue else R.color.muted_text)) }
+
+    private fun updateTermuxAutoLabel() { btnTermuxAuto.text = if (termuxAutoPaste) "Auto ON" else "Auto OFF"; btnTermuxAuto.setTextColor(ContextCompat.getColor(this, if (termuxAutoPaste) R.color.accent_blue else R.color.muted_text)) }
+
     private fun updateTermuxFolderLabel() {
         val name = currentRepoPath().trimEnd('/').substringAfterLast('/').ifEmpty { "Agent" }
         btnTermuxGit.text = ">_ $name"
@@ -531,14 +542,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun syncTermuxFolders(base: String) {
-        val out = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), ".agentm_termux_repos.txt")
+        val out = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "agentm_termux_repos.txt"); runCatching { if (!out.exists()) out.createNewFile() }
         sendCommandToTermux("ls -1d /data/data/com.termux/files/home/*/ 2>/dev/null | xargs -n1 basename > ${out.absolutePath}", true)
         Toast.makeText(this, "Leyendo carpetas de Termux...", Toast.LENGTH_SHORT).show()
         webView.postDelayed({ showScannedTermuxFolders(base, out) }, 700L)
     }
 
     private fun showScannedTermuxFolders(base: String, out: File) {
-        val found = if (out.exists()) out.readLines().map { it.trim() }.filter { it.isNotEmpty() }.distinct() else emptyList()
+        val found = runCatching { if (out.exists()) out.readLines().map { it.trim() }.filter { it.isNotEmpty() }.distinct() else emptyList() }.getOrElse { emptyList() }
         if (found.isEmpty()) { reportLiveError("No se leyeron carpetas de Termux. Verifica permiso Termux o almacenamiento."); return }
         prefs.edit().putString("repo_history", found.joinToString(",")).apply()
         AlertDialog.Builder(this).setTitle("Carpetas en Termux (${found.size})").setItems(found.toTypedArray()) { _, w -> prefs.edit().putString("termux_repo_root", "$base/${found[w]}").apply(); updateTermuxFolderLabel(); Toast.makeText(this, "Carpeta activa: ${found[w]}", Toast.LENGTH_SHORT).show() }.setNegativeButton("Cerrar", null).show()
@@ -563,7 +574,7 @@ class MainActivity : AppCompatActivity() {
                 webView.postDelayed({
                     val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                     val code = (directText?.takeIf { it.isNotBlank() } ?: cb.primaryClip?.getItemAt(0)?.text?.toString() ?: "").trim()
-                    if (code.isNotEmpty() && code.hashCode() != lastAutoExecHash) {
+                    val isCmd = Regex("^(python3?|git|echo|sed|grep|awk|cat|mkdir|rm|cp|mv|cd|ls|pkg|apt|chmod|bash|sh|keytool|base64|curl|wget|\./gradlew|[A-Z_]+=)").containsMatchIn(code.trimStart()); if (termuxAutoPaste && isCmd && code.isNotEmpty() && code.hashCode() != lastAutoExecHash) {
                         lastAutoExecHash = code.hashCode()
                         val repo = currentRepoPath()
                         val b64 = android.util.Base64.encodeToString(code.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
