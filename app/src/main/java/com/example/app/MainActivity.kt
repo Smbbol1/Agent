@@ -519,7 +519,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateTermuxAutoLabel() { btnTermuxAuto.text = if (termuxAutoPaste) "Auto ON" else "Auto OFF"; btnTermuxAuto.setTextColor(ContextCompat.getColor(this, if (termuxAutoPaste) R.color.accent_blue else R.color.muted_text)) }
 
-    private fun updateTermuxAutoLabel() { btnTermuxAuto.text = if (termuxAutoPaste) "Auto ON" else "Auto OFF"; btnTermuxAuto.setTextColor(ContextCompat.getColor(this, if (termuxAutoPaste) R.color.accent_blue else R.color.muted_text)) }
 
     private fun updateTermuxFolderLabel() {
         val name = currentRepoPath().trimEnd('/').substringAfterLast('/').ifEmpty { "Agent" }
@@ -540,15 +539,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun syncTermuxFolders(base: String) {
-        val out = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "agentm_termux_repos.txt"); runCatching { if (!out.exists()) out.createNewFile() }
+        val dir = getExternalFilesDir(null) ?: filesDir
+        val out = File(dir, "termux_repos.txt")
+        runCatching { if (out.exists()) out.delete(); out.createNewFile() }
         sendCommandToTermux("ls -1d /data/data/com.termux/files/home/*/ 2>/dev/null | xargs -n1 basename > ${out.absolutePath}", true)
         Toast.makeText(this, "Leyendo carpetas de Termux...", Toast.LENGTH_SHORT).show()
-        webView.postDelayed({ showScannedTermuxFolders(base, out) }, 700L)
+        webView.postDelayed({ showScannedTermuxFolders(base, out) }, 900L)
     }
 
     private fun showScannedTermuxFolders(base: String, out: File) {
-        val found = runCatching { if (out.exists()) out.readLines().map { it.trim() }.filter { it.isNotEmpty() }.distinct() else emptyList() }.getOrElse { emptyList() }
-        if (found.isEmpty()) { reportLiveError("No se leyeron carpetas de Termux. Verifica permiso Termux o almacenamiento."); return }
+        val found = runCatching {
+            if (out.exists() && out.canRead()) out.readLines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            else emptyList()
+        }.getOrElse { emptyList() }
+        if (found.isEmpty()) { reportLiveError("No se leyeron carpetas de Termux. Verifica permiso Termux."); return }
         prefs.edit().putString("repo_history", found.joinToString(",")).apply()
         AlertDialog.Builder(this).setTitle("Carpetas en Termux (${found.size})").setItems(found.toTypedArray()) { _, w -> prefs.edit().putString("termux_repo_root", "$base/${found[w]}").apply(); updateTermuxFolderLabel(); Toast.makeText(this, "Carpeta activa: ${found[w]}", Toast.LENGTH_SHORT).show() }.setNegativeButton("Cerrar", null).show()
     }
@@ -572,14 +576,14 @@ class MainActivity : AppCompatActivity() {
                 webView.postDelayed({
                     val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                     val code = (directText?.takeIf { it.isNotBlank() } ?: cb.primaryClip?.getItemAt(0)?.text?.toString() ?: "").trim()
-                    val isCmd = Regex("^(python3?|git|echo|sed|grep|awk|cat|mkdir|rm|cp|mv|cd|ls|pkg|apt|chmod|bash|sh|keytool|base64|curl|wget|\./gradlew|[A-Z_]+=)").containsMatchIn(code.trimStart()); if (termuxAutoPaste && isCmd && code.isNotEmpty() && code.hashCode() != lastAutoExecHash) {
+                    if (termuxAutoPaste && code.isNotEmpty() && code.hashCode() != lastAutoExecHash) {
                         lastAutoExecHash = code.hashCode()
                         val repo = currentRepoPath()
-                        val b64 = android.util.Base64.encodeToString(code.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+                        val b64 = android.util.Base64.encodeToString((code + "
+").toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
                         val r64 = android.util.Base64.encodeToString(repo.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
-                        val py = "import base64,fcntl,glob,os,termios\nr=base64.b64decode('$r64').decode()\nd=base64.b64decode('$b64')\npts=sorted(glob.glob('/dev/pts/[0-9]*'))\nt=pts[-1] if pts else None\nfd=os.open(t,os.O_RDWR) if t else None\n[fcntl.ioctl(fd,termios.TIOCSTI,bytes([x])) for x in (b'cd '+r.encode()+b'\n'+bytes([c for c in d if c not in (10,13)]))] if fd else None\n"
-                        val py64 = android.util.Base64.encodeToString(py.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
-                        sendCommandToTermux("echo $py64 | base64 -d | python3", true)
+                        val cmd = "TARGET=\$(echo '$r64' | base64 -d); mkdir -p \"\$TARGET\" && cd \"\$TARGET\" && echo '$b64' | base64 -d > /data/data/com.termux/files/usr/tmp/agentm_exec.sh && bash /data/data/com.termux/files/usr/tmp/agentm_exec.sh"
+                        sendCommandToTermux(cmd, false)
                     }
                 }, 250L)
             }
