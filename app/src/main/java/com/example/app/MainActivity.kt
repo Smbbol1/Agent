@@ -182,7 +182,6 @@ class MainActivity : AppCompatActivity() {
     private fun setupWebView() {
         webView.setBackgroundColor(Color.BLACK)
         webView.addJavascriptInterface(TermuxAutoBridge(), "AgentBridge")
-        webView.addJavascriptInterface(TermuxAutoBridge(), "AgentBridge")
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -213,7 +212,7 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 if (!url.isNullOrBlank() && url.startsWith("http")) prefs.edit().putString("last_chat_url", url).putString("last_platform_id", selectedPlatform.id).putString("last_agent_id", selectedAgent.id).apply()
-                view?.evaluateJavascript("(function(){if(!window._agHook){window._agHook=1;if(navigator.clipboard&&navigator.clipboard.writeText){var ow=navigator.clipboard.writeText.bind(navigator.clipboard);navigator.clipboard.writeText=function(t){try{AgentBridge.onCopyClicked(String(t||''));}catch(e){}return ow(t);};}document.addEventListener('copy',function(){setTimeout(function(){try{AgentBridge.onCopyClicked('');}catch(e){}},80);},true);document.addEventListener('click',function(e){var b=e.target.closest('button,[role=button]');if(b){var t=(b.innerText||b.getAttribute('aria-label')||'').toLowerCase();if(t.indexOf('cop')!=-1)AgentBridge.onCopyClicked('');}},true);}})()", null)
+                view?.evaluateJavascript("(function(){if(!window._agHook){window._agHook=1;if(navigator.clipboard&&navigator.clipboard.writeText){var ow=navigator.clipboard.writeText.bind(navigator.clipboard);navigator.clipboard.writeText=function(t){try{AgentBridge.onCopyClicked(String(t||''));}catch(e){}return ow(t);};}try{var oe=document.execCommand;document.execCommand=function(c){var r=oe.apply(this,arguments);if(String(c).toLowerCase()==='copy'){setTimeout(function(){try{AgentBridge.onCopyClicked('')}catch(e){}},120);}return r;};}catch(e){}document.addEventListener('copy',function(){setTimeout(function(){try{AgentBridge.onCopyClicked('');}catch(e){}},80);},true);document.addEventListener('click',function(e){var b=e.target.closest('button,[role=button]');if(b){var t=(b.innerText||b.getAttribute('aria-label')||'').toLowerCase();if(t.indexOf('cop')!=-1)AgentBridge.onCopyClicked('');}},true);}})()", null)
                 val css = "javascript:(function(){var s=document.createElement('style');s.innerHTML='html,body{background-color:#000000 !important;color:#E3E3E8 !important;}';document.head.appendChild(s);})()"
                 view?.evaluateJavascript(css, null)
             }
@@ -361,7 +360,6 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnContextVault).setOnClickListener { showContextVaultDialog() }
         btnTermuxGit.setOnClickListener { showQuickRepoPicker() }
         btnTermuxGit.setOnLongClickListener { showTermuxDeployDialog(); true }
-        btnTermuxAuto.setOnClickListener { termuxAutoPaste = !termuxAutoPaste; prefs.edit().putBoolean("termux_auto_paste", termuxAutoPaste).apply(); updateTermuxAutoLabel() }
         btnTermuxAuto.setOnClickListener { termuxAutoPaste = !termuxAutoPaste; prefs.edit().putBoolean("termux_auto_paste", termuxAutoPaste).apply(); updateTermuxAutoLabel() }
         findViewById<ImageButton>(R.id.btnUpdateCatalog).setOnClickListener {
             Toast.makeText(this, "Vinculos verificados", Toast.LENGTH_SHORT).show()
@@ -583,7 +581,7 @@ class MainActivity : AppCompatActivity() {
                         val py64 = android.util.Base64.encodeToString(py.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
                         sendCommandToTermux("echo $py64 | base64 -d | python3", true)
                     }
-                }, 150L)
+                }, 250L)
             }
         }
     }
