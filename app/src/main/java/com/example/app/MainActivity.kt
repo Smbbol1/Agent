@@ -61,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnTermuxAuto: Button
     private var termuxAutoPaste = true
     private var lastAutoExecHash = 0
+    private var lastAutoExecTime = 0L
 
     private val platforms = mutableListOf<AiPlatform>()
     private lateinit var selectedPlatform: AiPlatform
@@ -576,8 +577,8 @@ class MainActivity : AppCompatActivity() {
                 webView.postDelayed({
                     val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                     val code = (directText?.takeIf { it.isNotBlank() } ?: cb.primaryClip?.getItemAt(0)?.text?.toString() ?: "").trim()
-                    if (termuxAutoPaste && code.isNotEmpty() && code.hashCode() != lastAutoExecHash) {
-                        lastAutoExecHash = code.hashCode()
+                    val now = System.currentTimeMillis(); if (termuxAutoPaste && code.isNotEmpty() && (code.hashCode() != lastAutoExecHash || now - lastAutoExecTime > 2500L)) {
+                        lastAutoExecHash = code.hashCode(); lastAutoExecTime = now
                         val repo = currentRepoPath()
                         val b64 = android.util.Base64.encodeToString((code + "\n").toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
                         val r64 = android.util.Base64.encodeToString(repo.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
@@ -602,9 +603,10 @@ class MainActivity : AppCompatActivity() {
                 putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
                 putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-c", bashCmd))
                 putExtra("com.termux.RUN_COMMAND_WORKDIR", currentRepoPath())
-                putExtra("com.termux.RUN_COMMAND_BACKGROUND", bg)
+                putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+            if (!bg) packageManager.getLaunchIntentForPackage("com.termux")?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }?.let { startActivity(it) }
         } catch (e: Exception) {
             showTermuxPermHelp()
         }
