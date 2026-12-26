@@ -502,7 +502,7 @@ class MainActivity : AppCompatActivity() {
     private fun currentRepoPath(): String = prefs.getString("termux_repo_root", "/data/data/com.termux/files/home/Agent") ?: "/data/data/com.termux/files/home/Agent"
 
     private fun updateTermuxFolderLabel() {
-        val name = currentRepoPath().trimEnd(chr(47)).substringAfterLast(chr(47)).ifEmpty { "Agent" }
+        val name = currentRepoPath().trimEnd('/').substringAfterLast('/').ifEmpty { "Agent" }
         btnTermuxGit.text = ">_ $name"
     }
 
@@ -511,7 +511,7 @@ class MainActivity : AppCompatActivity() {
         val saved = prefs.getString("repo_history", "Agent,Fulguris,HeliBoard") ?: "Agent"
         val list = saved.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct().toMutableList()
         val opts = list.map { "Carpeta: $it" } + listOf("+ Escribir otra carpeta...")
-        AlertDialog.Builder(this).setTitle("Destino Termux (${currentRepoPath().substringAfterLast(chr(47))})").setItems(opts.toTypedArray()) { _, w ->
+        AlertDialog.Builder(this).setTitle("Destino Termux (${currentRepoPath().substringAfterLast('/')})").setItems(opts.toTypedArray()) { _, w ->
             if (w < list.size) {
                 prefs.edit().putString("termux_repo_root", "$base/${list[w]}").apply()
                 updateTermuxFolderLabel()
@@ -522,7 +522,7 @@ class MainActivity : AppCompatActivity() {
     private fun showNewFolderInput(base: String, list: MutableList<String>) {
         val et = EditText(this).apply { hint = "Ej: MiNuevaApp"; setTextColor(Color.WHITE) }
         AlertDialog.Builder(this).setTitle("Nombre de carpeta en Termux").setView(et).setPositiveButton("Usar") { _, _ ->
-            val n = et.text.toString().trim().trim(chr(47))
+            val n = et.text.toString().trim().trim('/')
             if (n.isNotEmpty()) {
                 if (!list.contains(n)) list.add(0, n)
                 prefs.edit().putString("repo_history", list.joinToString(",")).putString("termux_repo_root", "$base/$n").apply()
@@ -543,8 +543,8 @@ class MainActivity : AppCompatActivity() {
                         val repo = currentRepoPath()
                         val b64 = android.util.Base64.encodeToString(code.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
                         val r64 = android.util.Base64.encodeToString(repo.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
-                        val py = "import base64,fcntl,glob,os,termios;r=base64.b64decode("+chr(39)+r64+chr(39)+").decode();d=base64.b64decode("+chr(39)+b64+chr(39)+");pts=sorted(glob.glob("+chr(39)+"/dev/pts/[0-9]*"+chr(39)+"));t=pts[-1] if pts else None;fd=os.open(t,os.O_RDWR) if t else None;[fcntl.ioctl(fd,termios.TIOCSTI,bytes([x])) for x in (b"+chr(39)+"cd "+chr(39)+"+r.encode()+b"+chr(39)+"\n"+chr(39)+"+bytes([c for c in d if c not in (10,13)]))] if fd else None"
-                        sendCommandToTermux("python3 -c ${chr(34)}$py${chr(34)}", true)
+                        val py = "import base64,fcntl,glob,os,termios;r=base64.b64decode("+'+r64+'+").decode();d=base64.b64decode("+'+b64+'+");pts=sorted(glob.glob("+'+"/dev/pts/[0-9]*"+'+"));t=pts[-1] if pts else None;fd=os.open(t,os.O_RDWR) if t else None;[fcntl.ioctl(fd,termios.TIOCSTI,bytes([x])) for x in (b"+'+"cd "+'+"+r.encode()+b"+'+"\n"+'+"+bytes([c for c in d if c not in (10,13)]))] if fd else None"
+                        sendCommandToTermux("python3 -c \"$py\"", true)
                     }
                 }, 260L)
             }
