@@ -70,6 +70,8 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var tempCameraUri: Uri? = null
     private var onFolderPickedCallback: ((String) -> Unit)? = null
+    private var pendingTermuxAction: (() -> Unit)? = null
+    private val termuxPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) { pendingTermuxAction?.invoke(); pendingTermuxAction = null } else showTermuxPermHelp() }
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -129,15 +131,20 @@ class MainActivity : AppCompatActivity() {
         rememberFileManager = prefs.getBoolean("remember_file_manager", false)
 
         platforms.addAll(loadCatalog())
-        selectedPlatform = platforms.first()
-        selectedAgent = selectedPlatform.agents.first()
+        val lp = prefs.getString("last_platform_id", null)
+        val la = prefs.getString("last_agent_id", null)
+        selectedPlatform = platforms.find { it.id == lp } ?: platforms.first()
+        selectedAgent = selectedPlatform.agents.find { it.id == la } ?: selectedPlatform.agents.first()
 
         bindViews()
         setupWebView()
         setupDrawerList()
         setupListeners()
         setupBackNavigation()
-        applyGoogleSessionState(true)
+        val savedUrl = prefs.getString("last_chat_url", null)
+        applyGoogleSessionState(false)
+        if (savedInstanceState != null) webView.restoreState(savedInstanceState) else webView.loadUrl(savedUrl ?: selectedAgent.targetUrl)
+        if (ContextCompat.checkSelfPermission(this, "com.termux.permission.RUN_COMMAND") != PackageManager.PERMISSION_GRANTED) termuxPermLauncher.launch("com.termux.permission.RUN_COMMAND")
     }
 
     private fun bindViews() {
@@ -200,8 +207,8 @@ class MainActivity : AppCompatActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                view?.evaluateJavascript("(function(){if(!window._agHook){window._agHook=1;document.addEventListener('click',function(e){var b=e.target.closest('button,[role=button]');if(b){var t=(b.innerText||b.getAttribute('aria-label')||'').toLowerCase();if(t.indexOf('cop')!==-1){AgentBridge.onCopyClicked();}}},true);}})()", null)
-                view?.evaluateJavascript("(function(){if(!window._agHook){window._agHook=1;document.addEventListener('click',function(e){var b=e.target.closest('button,[role=button]');if(b){var t=(b.innerText||b.getAttribute('aria-label')||'').toLowerCase();if(t.indexOf('cop')!==-1){AgentBridge.onCopyClicked();}}},true);}})()", null)
+                if (!url.isNullOrBlank() && url.startsWith("http")) prefs.edit().putString("last_chat_url", url).putString("last_platform_id", selectedPlatform.id).putString("last_agent_id", selectedAgent.id).apply()
+                view?.evaluateJavascript("(function(){if(!window._agHook){window._agHook=1;if(navigator.clipboard&&navigator.clipboard.writeText){var ow=navigator.clipboard.writeText.bind(navigator.clipboard);navigator.clipboard.writeText=function(t){try{AgentBridge.onCopyClicked(String(t||''));}catch(e){}return ow(t);};}document.addEventListener('copy',function(){setTimeout(function(){try{AgentBridge.onCopyClicked('');}catch(e){}},80);},true);document.addEventListener('click',function(e){var b=e.target.closest('button,[role=button]');if(b){var t=(b.innerText||b.getAttribute('aria-label')||'').toLowerCase();if(t.indexOf('cop')!=-1)AgentBridge.onCopyClicked('');}},true);}})()", null)
                 val css = "javascript:(function(){var s=document.createElement('style');s.innerHTML='html,body{background-color:#000000 !important;color:#E3E3E8 !important;}';document.head.appendChild(s);})()"
                 view?.evaluateJavascript(css, null)
             }
@@ -221,6 +228,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+
+    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); webView.saveState(outState); webView.url?.let { prefs.edit().putString("last_chat_url", it).apply() } }
 
     override fun onPause() {
         super.onPause()
@@ -250,6 +259,7 @@ class MainActivity : AppCompatActivity() {
             WebStorage.getInstance().deleteAllData()
         }
         if (loadUrlAfter) {
+            prefs.edit().remove("last_chat_url").putString("last_platform_id", selectedPlatform.id).putString("last_agent_id", selectedAgent.id).apply()
             tvActiveAgent.text = selectedAgent.name
             webView.loadUrl(selectedAgent.targetUrl)
         }
@@ -287,6 +297,7 @@ class MainActivity : AppCompatActivity() {
             selectedPlatform = platforms[pos]
             selectedAgent = selectedPlatform.agents.first()
             tvActiveAgent.text = selectedAgent.name
+            prefs.edit().remove("last_chat_url").putString("last_platform_id", selectedPlatform.id).putString("last_agent_id", selectedAgent.id).apply()
             webView.loadUrl(selectedAgent.targetUrl)
             adapter.notifyDataSetChanged()
             drawerLayout.closeDrawer(GravityCompat.START)
@@ -511,12 +522,26 @@ class MainActivity : AppCompatActivity() {
         val saved = prefs.getString("repo_history", "Agent,Fulguris,HeliBoard") ?: "Agent"
         val list = saved.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct().toMutableList()
         val opts = list.map { "Carpeta: $it" } + listOf("+ Escribir otra carpeta...")
-        AlertDialog.Builder(this).setTitle("Destino Termux (${currentRepoPath().substringAfterLast('/')})").setItems(opts.toTypedArray()) { _, w ->
+        AlertDialog.Builder(this).setTitle("Destino Termux (${currentRepoPath().substringAfterLast('/')})").setPositiveButton("Escanear carpetas Termux (~)") { _, _ -> syncTermuxFolders(base) }.setNeutralButton("Gestor de archivos") { _, _ -> onFolderPickedCallback = { path -> prefs.edit().putString("termux_repo_root", path).apply(); updateTermuxFolderLabel() }; folderTreeLauncher.launch(null) }.setItems(opts.toTypedArray()) { _, w ->
             if (w < list.size) {
                 prefs.edit().putString("termux_repo_root", "$base/${list[w]}").apply()
                 updateTermuxFolderLabel()
             } else showNewFolderInput(base, list)
         }.show()
+    }
+
+    private fun syncTermuxFolders(base: String) {
+        val out = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), ".agentm_termux_repos.txt")
+        sendCommandToTermux("ls -1d /data/data/com.termux/files/home/*/ 2>/dev/null | xargs -n1 basename > ${out.absolutePath}", true)
+        Toast.makeText(this, "Leyendo carpetas de Termux...", Toast.LENGTH_SHORT).show()
+        webView.postDelayed({ showScannedTermuxFolders(base, out) }, 700L)
+    }
+
+    private fun showScannedTermuxFolders(base: String, out: File) {
+        val found = if (out.exists()) out.readLines().map { it.trim() }.filter { it.isNotEmpty() }.distinct() else emptyList()
+        if (found.isEmpty()) { reportLiveError("No se leyeron carpetas de Termux. Verifica permiso Termux o almacenamiento."); return }
+        prefs.edit().putString("repo_history", found.joinToString(",")).apply()
+        AlertDialog.Builder(this).setTitle("Carpetas en Termux (${found.size})").setItems(found.toTypedArray()) { _, w -> prefs.edit().putString("termux_repo_root", "$base/${found[w]}").apply(); updateTermuxFolderLabel(); Toast.makeText(this, "Carpeta activa: ${found[w]}", Toast.LENGTH_SHORT).show() }.setNegativeButton("Cerrar", null).show()
     }
 
     private fun showNewFolderInput(base: String, list: MutableList<String>) {
@@ -533,25 +558,32 @@ class MainActivity : AppCompatActivity() {
 
     inner class TermuxAutoBridge {
         @android.webkit.JavascriptInterface
-        fun onCopyClicked() {
+        fun onCopyClicked(directText: String? = null) {
             runOnUiThread {
                 webView.postDelayed({
                     val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                    val code = cb.primaryClip?.getItemAt(0)?.text?.toString()?.trim() ?: return@postDelayed
+                    val code = (directText?.takeIf { it.isNotBlank() } ?: cb.primaryClip?.getItemAt(0)?.text?.toString() ?: "").trim()
                     if (code.isNotEmpty() && code.hashCode() != lastAutoExecHash) {
                         lastAutoExecHash = code.hashCode()
                         val repo = currentRepoPath()
                         val b64 = android.util.Base64.encodeToString(code.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
                         val r64 = android.util.Base64.encodeToString(repo.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
-                        val py = """import base64,fcntl,glob,os,termios;r=base64.b64decode('$r64').decode();d=base64.b64decode('$b64');pts=sorted(glob.glob('/dev/pts/[0-9]*'));t=pts[-1] if pts else None;fd=os.open(t,os.O_RDWR) if t else None;[fcntl.ioctl(fd,termios.TIOCSTI,bytes([x])) for x in (b'cd '+r.encode()+b'\n'+bytes([c for c in d if c not in (10,13)]))] if fd else None"""
-                        sendCommandToTermux("python3 -c \"$py\"", true)
+                        val py = "import base64,fcntl,glob,os,termios\nr=base64.b64decode('$r64').decode()\nd=base64.b64decode('$b64')\npts=sorted(glob.glob('/dev/pts/[0-9]*'))\nt=pts[-1] if pts else None\nfd=os.open(t,os.O_RDWR) if t else None\n[fcntl.ioctl(fd,termios.TIOCSTI,bytes([x])) for x in (b'cd '+r.encode()+b'\n'+bytes([c for c in d if c not in (10,13)]))] if fd else None\n"
+                        val py64 = android.util.Base64.encodeToString(py.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+                        sendCommandToTermux("echo $py64 | base64 -d | python3", true)
                     }
-                }, 260L)
+                }, 150L)
             }
         }
     }
 
+    private fun showTermuxPermHelp() {
+        AlertDialog.Builder(this).setTitle("Permiso de Termux requerido").setMessage("1. En Termux ejecuta: allow-external-apps = true\n2. En Ajustes > Aplicaciones > AgentM > Permisos activa Ejecutar comandos en entorno Termux (si aparece gris, toca menu 3 puntos > Permitir ajustes restringidos).").setPositiveButton("Abrir Ajustes") { _, _ -> startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }.setNegativeButton("Cerrar", null).show()
+    }
+
     private fun sendCommandToTermux(bashCmd: String, bg: Boolean) {
+        val perm = "com.termux.permission.RUN_COMMAND"
+        if (ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED) { pendingTermuxAction = { sendCommandToTermux(bashCmd, bg) }; termuxPermLauncher.launch(perm); return }
         try {
             val intent = Intent("com.termux.RUN_COMMAND").apply {
                 setClassName("com.termux", "com.termux.app.RunCommandService")
@@ -562,7 +594,7 @@ class MainActivity : AppCompatActivity() {
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
         } catch (e: Exception) {
-            reportLiveError("Permiso Termux requerido: ${e.message}")
+            showTermuxPermHelp()
         }
     }
 
@@ -667,18 +699,8 @@ class MainActivity : AppCompatActivity() {
                 fi
             """.trimIndent()
 
-            val intent = Intent("com.termux.RUN_COMMAND").apply {
-                setClassName("com.termux", "com.termux.app.RunCommandService")
-                putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
-                putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-c", bashCmd))
-                putExtra("com.termux.RUN_COMMAND_WORKDIR", repoRoot)
-                putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
-            else startService(intent)
-        } catch (e: Exception) {
-            reportLiveError("Activa 'Mostrar sobre otras apps' y allow-external-apps en Termux (${e.message})")
-        }
+            sendCommandToTermux(bashCmd, false)
+        } catch (e: Exception) { reportLiveError("Error sync: ${e.message}") }
     }
 
     private fun setupBackNavigation() {
