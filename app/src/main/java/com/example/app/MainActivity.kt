@@ -577,7 +577,7 @@ class MainActivity : AppCompatActivity() {
                 webView.postDelayed({
                     val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                     val code = (directText?.takeIf { it.isNotBlank() } ?: cb.primaryClip?.getItemAt(0)?.text?.toString() ?: "").trim()
-                    val now = System.currentTimeMillis(); if (termuxAutoPaste && code.isNotEmpty() && (code.hashCode() != lastAutoExecHash || now - lastAutoExecTime > 2500L)) {
+                    val now = System.currentTimeMillis(); if (!termuxAutoPaste) { reportLiveError("Termux AutoPaste desactivado"); return@postDelayed }; if (code.isEmpty()) { reportLiveError("Copiar vacio: sin texto en portapapeles"); return@postDelayed }; if (code.hashCode() == lastAutoExecHash && now - lastAutoExecTime <= 2500L) { reportLiveError("Ignorado (<2.5s): mismo bloque repetido"); return@postDelayed }; if (true) {
                         lastAutoExecHash = code.hashCode(); lastAutoExecTime = now
                         val repo = currentRepoPath()
                         val b64 = android.util.Base64.encodeToString((code + "\n").toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
@@ -596,7 +596,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun sendCommandToTermux(bashCmd: String, bg: Boolean) {
         val perm = "com.termux.permission.RUN_COMMAND"
-        if (ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED) { pendingTermuxAction = { sendCommandToTermux(bashCmd, bg) }; termuxPermLauncher.launch(perm); return }
+        if (ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED) { pendingTermuxAction = { sendCommandToTermux(bashCmd, bg) }; reportLiveError("Termux: falta permiso RUN_COMMAND"); termuxPermLauncher.launch(perm); return }
         try {
             val intent = Intent("com.termux.RUN_COMMAND").apply {
                 setClassName("com.termux", "com.termux.app.RunCommandService")
@@ -606,9 +606,9 @@ class MainActivity : AppCompatActivity() {
                 putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-            if (!bg) packageManager.getLaunchIntentForPackage("com.termux")?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }?.let { startActivity(it) }
+            if (!bg) packageManager.getLaunchIntentForPackage("com.termux")?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }?.let { startActivity(it) } ?: reportLiveError("Termux app no encontrada"); if (!bg) Toast.makeText(this, "Termux OK -> ${currentRepoPath().substringAfterLast(47.toChar())}", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            showTermuxPermHelp()
+            reportLiveError("Termux error (${e.javaClass.simpleName}): ${e.message}"); showTermuxPermHelp()
         }
     }
 
