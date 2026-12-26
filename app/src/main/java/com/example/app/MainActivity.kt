@@ -579,8 +579,7 @@ class MainActivity : AppCompatActivity() {
                     if (termuxAutoPaste && code.isNotEmpty() && code.hashCode() != lastAutoExecHash) {
                         lastAutoExecHash = code.hashCode()
                         val repo = currentRepoPath()
-                        val b64 = android.util.Base64.encodeToString((code + "
-").toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+                        val b64 = android.util.Base64.encodeToString((code + "\n").toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
                         val r64 = android.util.Base64.encodeToString(repo.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
                         val cmd = "TARGET=\$(echo '$r64' | base64 -d); mkdir -p \"\$TARGET\" && cd \"\$TARGET\" && echo '$b64' | base64 -d > /data/data/com.termux/files/usr/tmp/agentm_exec.sh && bash /data/data/com.termux/files/usr/tmp/agentm_exec.sh"
                         sendCommandToTermux(cmd, false)
