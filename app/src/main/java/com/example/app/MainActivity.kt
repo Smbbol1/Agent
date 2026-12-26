@@ -543,7 +543,7 @@ class MainActivity : AppCompatActivity() {
                         val repo = currentRepoPath()
                         val b64 = android.util.Base64.encodeToString(code.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
                         val r64 = android.util.Base64.encodeToString(repo.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
-                        val py = "import base64,fcntl,glob,os,termios;r=base64.b64decode("+'+r64+'+").decode();d=base64.b64decode("+'+b64+'+");pts=sorted(glob.glob("+'+"/dev/pts/[0-9]*"+'+"));t=pts[-1] if pts else None;fd=os.open(t,os.O_RDWR) if t else None;[fcntl.ioctl(fd,termios.TIOCSTI,bytes([x])) for x in (b"+'+"cd "+'+"+r.encode()+b"+'+"\n"+'+"+bytes([c for c in d if c not in (10,13)]))] if fd else None"
+                        val py = """import base64,fcntl,glob,os,termios;r=base64.b64decode('$r64').decode();d=base64.b64decode('$b64');pts=sorted(glob.glob('/dev/pts/[0-9]*'));t=pts[-1] if pts else None;fd=os.open(t,os.O_RDWR) if t else None;[fcntl.ioctl(fd,termios.TIOCSTI,bytes([x])) for x in (b'cd '+r.encode()+b'\n'+bytes([c for c in d if c not in (10,13)]))] if fd else None"""
                         sendCommandToTermux("python3 -c \"$py\"", true)
                     }
                 }, 260L)
