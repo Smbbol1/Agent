@@ -197,7 +197,7 @@
                 android:id="@+id/btnTermuxGit"
                 android:layout_width="wrap_content"
                 android:layout_height="38dp"
-                android:text=">_ Git"
+                android:text=">_ Agent"
                 android:textSize="11sp"
                 android:textStyle="bold"
                 android:textAllCaps="false"

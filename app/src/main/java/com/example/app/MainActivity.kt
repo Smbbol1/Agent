@@ -57,6 +57,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var listAiPlatforms: ListView
     private lateinit var layoutLiveErrorBanner: LinearLayout
     private lateinit var tvLiveErrorMsg: TextView
+    private lateinit var btnTermuxGit: Button
+    private var lastAutoExecHash = 0
 
     private val platforms = mutableListOf<AiPlatform>()
     private lateinit var selectedPlatform: AiPlatform
@@ -148,6 +150,8 @@ class MainActivity : AppCompatActivity() {
         listAiPlatforms = findViewById(R.id.listAiPlatforms)
         layoutLiveErrorBanner = findViewById(R.id.layoutLiveErrorBanner)
         tvLiveErrorMsg = findViewById(R.id.tvLiveErrorMsg)
+        btnTermuxGit = findViewById(R.id.btnTermuxGit)
+        updateTermuxFolderLabel()
 
         switchGoogleAccount.isChecked = googleAccountOn
         updateGoogleStatusLabel()
@@ -165,6 +169,8 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
         webView.setBackgroundColor(Color.BLACK)
+        webView.addJavascriptInterface(TermuxAutoBridge(), "AgentBridge")
+        webView.addJavascriptInterface(TermuxAutoBridge(), "AgentBridge")
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -194,6 +200,8 @@ class MainActivity : AppCompatActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                view?.evaluateJavascript("(function(){if(!window._agHook){window._agHook=1;document.addEventListener('click',function(e){var b=e.target.closest('button,[role=button]');if(b){var t=(b.innerText||b.getAttribute('aria-label')||'').toLowerCase();if(t.indexOf('cop')!==-1){AgentBridge.onCopyClicked();}}},true);}})()", null)
+                view?.evaluateJavascript("(function(){if(!window._agHook){window._agHook=1;document.addEventListener('click',function(e){var b=e.target.closest('button,[role=button]');if(b){var t=(b.innerText||b.getAttribute('aria-label')||'').toLowerCase();if(t.indexOf('cop')!==-1){AgentBridge.onCopyClicked();}}},true);}})()", null)
                 val css = "javascript:(function(){var s=document.createElement('style');s.innerHTML='html,body{background-color:#000000 !important;color:#E3E3E8 !important;}';document.head.appendChild(s);})()"
                 view?.evaluateJavascript(css, null)
             }
@@ -207,7 +215,8 @@ class MainActivity : AppCompatActivity() {
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, p: FileChooserParams?): Boolean {
                 filePathCallback?.onReceiveValue(null)
                 filePathCallback = cb
-                openSystemSelector(false)
+                val isImg = p?.acceptTypes?.any { it.contains("image", ignoreCase = true) } == true
+                if (isImg) openGalleryDirect() else openSystemSelector(false)
                 return true
             }
         }
@@ -334,7 +343,8 @@ class MainActivity : AppCompatActivity() {
             updateRememberLabel()
         }
         findViewById<Button>(R.id.btnContextVault).setOnClickListener { showContextVaultDialog() }
-        findViewById<Button>(R.id.btnTermuxGit).setOnClickListener { showTermuxDeployDialog() }
+        btnTermuxGit.setOnClickListener { showQuickRepoPicker() }
+        btnTermuxGit.setOnLongClickListener { showTermuxDeployDialog(); true }
         findViewById<ImageButton>(R.id.btnUpdateCatalog).setOnClickListener {
             Toast.makeText(this, "Vinculos verificados", Toast.LENGTH_SHORT).show()
         }
@@ -354,6 +364,23 @@ class MainActivity : AppCompatActivity() {
             type = "*/*"
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             if (!pkg.isNullOrEmpty()) setPackage(pkg)
+        }
+    }
+
+    private fun openGalleryDirect() {
+        try {
+            val pick = Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI).apply {
+                type = "image/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
+            fileChooserLauncher.launch(pick)
+        } catch (_: Exception) {
+            val fallback = Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
+            fileChooserLauncher.launch(fallback)
         }
     }
 
@@ -472,13 +499,80 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun currentRepoPath(): String = prefs.getString("termux_repo_root", "/data/data/com.termux/files/home/Agent") ?: "/data/data/com.termux/files/home/Agent"
+
+    private fun updateTermuxFolderLabel() {
+        val name = currentRepoPath().trimEnd(chr(47)).substringAfterLast(chr(47)).ifEmpty { "Agent" }
+        btnTermuxGit.text = ">_ $name"
+    }
+
+    private fun showQuickRepoPicker() {
+        val base = "/data/data/com.termux/files/home"
+        val saved = prefs.getString("repo_history", "Agent,Fulguris,HeliBoard") ?: "Agent"
+        val list = saved.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct().toMutableList()
+        val opts = list.map { "Carpeta: $it" } + listOf("+ Escribir otra carpeta...")
+        AlertDialog.Builder(this).setTitle("Destino Termux (${currentRepoPath().substringAfterLast(chr(47))})").setItems(opts.toTypedArray()) { _, w ->
+            if (w < list.size) {
+                prefs.edit().putString("termux_repo_root", "$base/${list[w]}").apply()
+                updateTermuxFolderLabel()
+            } else showNewFolderInput(base, list)
+        }.show()
+    }
+
+    private fun showNewFolderInput(base: String, list: MutableList<String>) {
+        val et = EditText(this).apply { hint = "Ej: MiNuevaApp"; setTextColor(Color.WHITE) }
+        AlertDialog.Builder(this).setTitle("Nombre de carpeta en Termux").setView(et).setPositiveButton("Usar") { _, _ ->
+            val n = et.text.toString().trim().trim(chr(47))
+            if (n.isNotEmpty()) {
+                if (!list.contains(n)) list.add(0, n)
+                prefs.edit().putString("repo_history", list.joinToString(",")).putString("termux_repo_root", "$base/$n").apply()
+                updateTermuxFolderLabel()
+            }
+        }.setNegativeButton("Cancelar", null).show()
+    }
+
+    inner class TermuxAutoBridge {
+        @android.webkit.JavascriptInterface
+        fun onCopyClicked() {
+            runOnUiThread {
+                webView.postDelayed({
+                    val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                    val code = cb.primaryClip?.getItemAt(0)?.text?.toString()?.trim() ?: return@postDelayed
+                    if (code.isNotEmpty() && code.hashCode() != lastAutoExecHash) {
+                        lastAutoExecHash = code.hashCode()
+                        val repo = currentRepoPath()
+                        val b64 = android.util.Base64.encodeToString(code.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+                        val r64 = android.util.Base64.encodeToString(repo.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+                        val py = "import base64,fcntl,glob,os,termios;r=base64.b64decode("+chr(39)+r64+chr(39)+").decode();d=base64.b64decode("+chr(39)+b64+chr(39)+");pts=sorted(glob.glob("+chr(39)+"/dev/pts/[0-9]*"+chr(39)+"));t=pts[-1] if pts else None;fd=os.open(t,os.O_RDWR) if t else None;[fcntl.ioctl(fd,termios.TIOCSTI,bytes([x])) for x in (b"+chr(39)+"cd "+chr(39)+"+r.encode()+b"+chr(39)+"\n"+chr(39)+"+bytes([c for c in d if c not in (10,13)]))] if fd else None"
+                        sendCommandToTermux("python3 -c ${chr(34)}$py${chr(34)}", true)
+                    }
+                }, 260L)
+            }
+        }
+    }
+
+    private fun sendCommandToTermux(bashCmd: String, bg: Boolean) {
+        try {
+            val intent = Intent("com.termux.RUN_COMMAND").apply {
+                setClassName("com.termux", "com.termux.app.RunCommandService")
+                putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
+                putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-c", bashCmd))
+                putExtra("com.termux.RUN_COMMAND_WORKDIR", currentRepoPath())
+                putExtra("com.termux.RUN_COMMAND_BACKGROUND", bg)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        } catch (e: Exception) {
+            reportLiveError("Permiso Termux requerido: ${e.message}")
+        }
+    }
+
     private fun showTermuxDeployDialog() {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(40, 24, 40, 12)
         }
         val etRepo = EditText(this).apply {
-            setText(prefs.getString("termux_repo_root", "/data/data/com.termux/files/home/proyectos/AgentM"))
+            setText(prefs.getString("termux_repo_root", "/data/data/com.termux/files/home/Agent"))
             setTextColor(Color.WHITE)
             textSize = 12f
         }
