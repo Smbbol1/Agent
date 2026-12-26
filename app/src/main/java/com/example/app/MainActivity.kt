@@ -348,6 +348,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun buildFileIntent(action: String, pkg: String? = null): Intent {
+        return Intent(action).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            if (!pkg.isNullOrEmpty()) setPackage(pkg)
+        }
+    }
+
     private fun openSystemSelector(forceCamera: Boolean) {
         try {
             val savedPkg = prefs.getString("saved_file_manager_pkg", null)
@@ -363,28 +372,62 @@ class MainActivity : AppCompatActivity() {
                 fileChooserLauncher.launch(camIntent)
                 return
             }
-            val docIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*"
-                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "application/pdf", "text/*"))
-            }
             if (rememberFileManager && !savedPkg.isNullOrEmpty()) {
-                docIntent.setPackage(savedPkg)
                 try {
-                    fileChooserLauncher.launch(docIntent)
+                    fileChooserLauncher.launch(buildFileIntent(Intent.ACTION_GET_CONTENT, savedPkg))
                     return
                 } catch (_: Exception) {
                     prefs.edit().remove("saved_file_manager_pkg").apply()
                 }
             }
-            val recIntent = Intent(this, ChosenAppReceiver::class.java)
-            val pi = PendingIntent.getBroadcast(this, 0, recIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
-            val chooser = Intent.createChooser(docIntent, "Elegir gestor de archivos o galeria", pi.intentSender).apply {
-                putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(camIntent))
+            val pm = packageManager
+            val map = LinkedHashMap<String, Pair<String, String>>()
+            listOf(Intent.ACTION_GET_CONTENT, Intent.ACTION_OPEN_DOCUMENT).forEach { act ->
+                pm.queryIntentActivities(buildFileIntent(act), 0).forEach { ri ->
+                    val pkg = ri.activityInfo.packageName
+                    if (pkg != packageName && !map.containsKey(pkg)) {
+                        map[pkg] = Pair(ri.loadLabel(pm).toString(), act)
+                    }
+                }
             }
-            fileChooserLauncher.launch(chooser)
+            val entries = map.entries.toList()
+            val labels = entries.map { it.value.first }.toMutableList()
+            labels.add("Selector del sistema (Recientes)")
+            labels.add("Camara (Tomar foto)")
+            val cbRemember = android.widget.CheckBox(this).apply {
+                text = "Recordar este gestor para proximas veces"
+                isChecked = rememberFileManager
+                setTextColor(Color.WHITE)
+                setPadding(48, 24, 48, 8)
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Elegir gestor de archivos")
+                .setView(cbRemember)
+                .setItems(labels.toTypedArray()) { _, which ->
+                    rememberFileManager = cbRemember.isChecked
+                    prefs.edit().putBoolean("remember_file_manager", rememberFileManager).apply()
+                    when {
+                        which < entries.size -> {
+                            val chosen = entries[which]
+                            if (rememberFileManager) {
+                                prefs.edit().putString("saved_file_manager_pkg", chosen.key).apply()
+                            }
+                            fileChooserLauncher.launch(buildFileIntent(chosen.value.second, chosen.key))
+                        }
+                        which == entries.size -> {
+                            fileChooserLauncher.launch(buildFileIntent(Intent.ACTION_OPEN_DOCUMENT))
+                        }
+                        else -> fileChooserLauncher.launch(camIntent)
+                    }
+                }
+                .setOnCancelListener {
+                    filePathCallback?.onReceiveValue(null)
+                    filePathCallback = null
+                }
+                .show()
         } catch (e: Exception) {
+            filePathCallback?.onReceiveValue(null)
+            filePathCallback = null
             reportLiveError("Error selector: ${e.message}")
         }
     }
