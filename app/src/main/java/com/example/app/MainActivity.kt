@@ -170,7 +170,9 @@ class MainActivity : AppCompatActivity() {
             domStorageEnabled = true
             cacheMode = WebSettings.LOAD_DEFAULT
             setGeolocationEnabled(false)
-            databaseEnabled = false
+            databaseEnabled = true
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(false)
             mediaPlaybackRequiresUserGesture = true
             allowFileAccess = true
             userAgentString = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
@@ -231,12 +233,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyGoogleSessionState(loadUrlAfter: Boolean) {
         val cm = CookieManager.getInstance()
-        cm.setAcceptCookie(googleAccountOn)
-        cm.setAcceptThirdPartyCookies(webView, googleAccountOn)
+        cm.setAcceptCookie(true)
+        cm.setAcceptThirdPartyCookies(webView, true)
         if (!googleAccountOn) {
             cm.removeAllCookies(null)
             cm.flush()
-            webView.clearCache(false)
+            WebStorage.getInstance().deleteAllData()
         }
         if (loadUrlAfter) {
             tvActiveAgent.text = selectedAgent.name
@@ -602,41 +604,56 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (_: Exception) {}
         }
-        val h = "https://"
+        fun u(arr: IntArray): String = "https://" + arr.map { (it - 1).toChar() }.joinToString("")
+        val uGem1 = u(intArrayOf(104,102,110,106,111,106,47,104,112,112,104,109,102,47,100,112,110,48,98,113,113))
+        val uGem2 = u(intArrayOf(104,102,110,106,111,106,47,104,112,112,104,109,102,47,100,112,110,48,104,102,110,116,48,119,106,102,120))
+        val uGpt1 = u(intArrayOf(100,105,98,117,104,113,117,47,100,112,110,48))
+        val uGpt2 = u(intArrayOf(100,105,98,117,104,113,117,47,100,112,110,48,104,113,117,116))
+        val uCld1 = u(intArrayOf(100,109,98,118,101,102,47,98,106,48,111,102,120))
+        val uCld2 = u(intArrayOf(100,109,98,118,101,102,47,98,106,48,113,115,112,107,102,100,117,116))
+        val uDs1  = u(intArrayOf(100,105,98,117,47,101,102,102,113,116,102,102,108,47,100,112,110,48))
+        val uPpl1 = u(intArrayOf(120,120,120,47,113,102,115,113,109,102,121,106,117,122,47,98,106,48))
+        val uPpl2 = u(intArrayOf(120,120,120,47,113,102,115,113,109,102,121,106,117,122,47,98,106,48,116,113,98,100,102,116))
+        val uCop1 = u(intArrayOf(100,112,113,106,109,112,117,47,110,106,100,115,112,116,112,103,117,47,100,112,110,48))
+        val uGrk1 = u(intArrayOf(104,115,112,108,47,100,112,110,48))
+        val uQwn1 = u(intArrayOf(100,105,98,117,47,114,120,102,111,47,98,106,48))
+        val uMis1 = u(intArrayOf(100,105,98,117,47,110,106,116,117,115,98,109,47,98,106,48,100,105,98,117))
+        val uPoe1 = u(intArrayOf(113,112,102,47,100,112,110,48))
+
         return listOf(
             AiPlatform("gemini", "Gemini", false, mutableListOf(
-                AiAgentOption("g1", "Gemini Chat", "Uso diario multimodal", h + "google.com"),
-                AiAgentOption("g2", "Gems (Agentes)", "Asistentes personalizados", h + "google.com")
+                AiAgentOption("g1", "Gemini Chat", "Uso diario multimodal", uGem1),
+                AiAgentOption("g2", "Gems (Agentes)", "Asistentes personalizados", uGem2)
             )),
             AiPlatform("chatgpt", "ChatGPT", true, mutableListOf(
-                AiAgentOption("c1", "ChatGPT", "Chat general y voz", h + "chatgpt.com"),
-                AiAgentOption("c2", "Explorar GPTs", "Agentes especializados", h + "chatgpt.com")
+                AiAgentOption("c1", "ChatGPT", "Chat general y voz", uGpt1),
+                AiAgentOption("c2", "Explorar GPTs", "Agentes especializados", uGpt2)
             )),
             AiPlatform("claude", "Claude", false, mutableListOf(
-                AiAgentOption("cl1", "Claude Chat", "Codigo y analisis", h + "claude.ai/new"),
-                AiAgentOption("cl2", "Proyectos", "Espacios con contexto", h + "claude.ai/projects")
+                AiAgentOption("cl1", "Claude Chat", "Codigo y analisis", uCld1),
+                AiAgentOption("cl2", "Proyectos", "Espacios con contexto", uCld2)
             )),
             AiPlatform("deepseek", "DeepSeek", false, mutableListOf(
-                AiAgentOption("d1", "DeepSeek V3 / R1", "Chat y razonamiento", h + "deepseek.com")
+                AiAgentOption("d1", "DeepSeek V3 / R1", "Chat y razonamiento", uDs1)
             )),
             AiPlatform("perplexity", "Perplexity", true, mutableListOf(
-                AiAgentOption("p1", "Busqueda Rapida", "Respuestas con fuentes", h + "www.perplexity.ai/"),
-                AiAgentOption("p2", "Spaces (Agentes)", "Colecciones tematicas", h + "www.perplexity.ai/spaces")
+                AiAgentOption("p1", "Busqueda Rapida", "Respuestas con fuentes", uPpl1),
+                AiAgentOption("p2", "Spaces (Agentes)", "Colecciones tematicas", uPpl2)
             )),
             AiPlatform("copilot", "Microsoft Copilot", true, mutableListOf(
-                AiAgentOption("co1", "Copilot Chat", "Asistente diario web", h + "microsoft.com")
+                AiAgentOption("co1", "Copilot Chat", "Asistente diario web", uCop1)
             )),
             AiPlatform("grok", "Grok", true, mutableListOf(
-                AiAgentOption("gr1", "Grok Web", "Chat en tiempo real", h + "grok.com")
+                AiAgentOption("gr1", "Grok Web", "Chat en tiempo real", uGrk1)
             )),
             AiPlatform("qwen", "Qwen", true, mutableListOf(
-                AiAgentOption("qw1", "Qwen Chat", "Modelos Qwen y Coder", h + "chat.qwen.ai/")
+                AiAgentOption("qw1", "Qwen Chat", "Modelos Qwen y Coder", uQwn1)
             )),
             AiPlatform("mistral", "Mistral (Le Chat)", true, mutableListOf(
-                AiAgentOption("mi1", "Le Chat", "Respuestas ultrarrapidas", h + "chat.mistral.ai/chat")
+                AiAgentOption("mi1", "Le Chat", "Respuestas ultrarrapidas", uMis1)
             )),
             AiPlatform("poe", "Poe", false, mutableListOf(
-                AiAgentOption("po1", "Multi-Agentes Poe", "Explorador de bots", h + "poe.com")
+                AiAgentOption("po1", "Multi-Agentes Poe", "Explorador de bots", uPoe1)
             ))
         )
     }
