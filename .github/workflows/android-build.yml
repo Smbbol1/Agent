@@ -1,6 +1,8 @@
-name: Build Lintecam Android APK (ARMv8)
+name: Build AgentM Android APK (ARMv8)
 
 on:
+  push:
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
@@ -39,9 +41,9 @@ jobs:
           KEY_PASSWORD: ${{ secrets.APP_KEY_PASSWORD }}
         run: ./gradlew assembleDebug
 
-      - name: Upload Lintecam APK Artifact
+      - name: Upload AgentM APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Lintecam-v1.0-arm64-debug-apk
+          name: AgentM-v1.0-arm64-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error

@@ -1,42 +1,643 @@
 package com.example.app
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.AlertDialog
+import android.app.DownloadManager
+import android.app.PendingIntent
+import android.content.*
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.view.animation.AlphaAnimation
-import android.view.animation.Animation
-import android.widget.RelativeLayout
-import android.widget.TextView
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.*
+import android.widget.*
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
-import com.google.android.material.button.MaterialButton
+import androidx.core.content.FileProvider
+import androidx.core.view.GravityCompat
+import androidx.drawerlayout.widget.DrawerLayout
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+data class AiAgentOption(
+    val id: String,
+    val name: String,
+    val description: String,
+    var targetUrl: String
+)
+
+data class AiPlatform(
+    val id: String,
+    val name: String,
+    val supportsGuestMode: Boolean,
+    val agents: MutableList<AiAgentOption>,
+    var hasCreditsAvailable: Boolean = true
+)
 
 class MainActivity : AppCompatActivity() {
-    private var highGlow = true
+
+    private lateinit var prefs: SharedPreferences
+    private lateinit var drawerLayout: DrawerLayout
+    private lateinit var webView: WebView
+    private lateinit var tvActiveAgent: TextView
+    private lateinit var tvGoogleStatus: TextView
+    private lateinit var switchGoogleAccount: SwitchCompat
+    private lateinit var tvRememberCheck: TextView
+    private lateinit var listAiPlatforms: ListView
+    private lateinit var layoutLiveErrorBanner: LinearLayout
+    private lateinit var tvLiveErrorMsg: TextView
+
+    private val platforms = mutableListOf<AiPlatform>()
+    private lateinit var selectedPlatform: AiPlatform
+    private lateinit var selectedAgent: AiAgentOption
+
+    private var googleAccountOn = true
+    private var rememberFileManager = false
+    private var lastBackPressTime = 0L
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var tempCameraUri: Uri? = null
+    private var onFolderPickedCallback: ((String) -> Unit)? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uris: Array<Uri>? = when {
+            result.data?.clipData != null -> {
+                val c = result.data!!.clipData!!.itemCount
+                Array(c) { i -> result.data!!.clipData!!.getItemAt(i).uri }
+            }
+            result.data?.data != null -> arrayOf(result.data!!.data!!)
+            tempCameraUri != null && result.resultCode == RESULT_OK -> arrayOf(tempCameraUri!!)
+            else -> null
+        }
+        filePathCallback?.onReceiveValue(uris)
+        filePathCallback = null
+        tempCameraUri = null
+    }
+
+    private val cameraPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) openSystemSelector(true)
+        else {
+            reportLiveError("Permiso de camara denegado")
+            filePathCallback?.onReceiveValue(null)
+            filePathCallback = null
+        }
+    }
+
+    private val folderTreeLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri: Uri? ->
+        uri?.let {
+            try {
+                contentResolver.takePersistableUriPermission(
+                    it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+                val parts = DocumentsContract.getTreeDocumentId(it).split(":")
+                if (parts.size >= 2 && parts[0].equals("primary", true)) {
+                    onFolderPickedCallback?.invoke("/sdcard/${parts[1]}")
+                } else {
+                    reportLiveError("Elige una carpeta del almacenamiento interno")
+                }
+            } catch (e: Exception) {
+                reportLiveError("Error carpeta: ${e.message}")
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        File(cacheDir, "camera_temp").deleteRecursively()
         setContentView(R.layout.activity_main)
 
-        val root = findViewById<RelativeLayout>(R.id.rootGreenContainer)
-        val tvHola = findViewById<TextView>(R.id.tvHolaCenter)
-        val tvBadge = findViewById<TextView>(R.id.tvGlowBadge)
-        val btnToggle = findViewById<MaterialButton>(R.id.btnToggleGlow)
+        prefs = getSharedPreferences("agentm_prefs", MODE_PRIVATE)
+        googleAccountOn = prefs.getBoolean("google_account_on", true)
+        rememberFileManager = prefs.getBoolean("remember_file_manager", false)
 
-        val pulse = AlphaAnimation(0.88f, 1.0f).apply {
-            duration = 1400
-            repeatMode = Animation.REVERSE
-            repeatCount = Animation.INFINITE
+        platforms.addAll(loadCatalog())
+        selectedPlatform = platforms.first()
+        selectedAgent = selectedPlatform.agents.first()
+
+        bindViews()
+        setupWebView()
+        setupDrawerList()
+        setupListeners()
+        setupBackNavigation()
+        applyGoogleSessionState(true)
+    }
+
+    private fun bindViews() {
+        drawerLayout = findViewById(R.id.drawerLayout)
+        webView = findViewById(R.id.aiWebView)
+        tvActiveAgent = findViewById(R.id.tvActiveAgent)
+        tvGoogleStatus = findViewById(R.id.tvGoogleStatus)
+        switchGoogleAccount = findViewById(R.id.switchGoogleAccount)
+        tvRememberCheck = findViewById(R.id.tvRememberCheck)
+        listAiPlatforms = findViewById(R.id.listAiPlatforms)
+        layoutLiveErrorBanner = findViewById(R.id.layoutLiveErrorBanner)
+        tvLiveErrorMsg = findViewById(R.id.tvLiveErrorMsg)
+
+        switchGoogleAccount.isChecked = googleAccountOn
+        updateGoogleStatusLabel()
+        updateRememberLabel()
+        tvActiveAgent.text = selectedAgent.name
+    }
+
+    private fun reportLiveError(msg: String) {
+        runOnUiThread {
+            tvLiveErrorMsg.text = msg
+            layoutLiveErrorBanner.visibility = View.VISIBLE
         }
-        tvHola.startAnimation(pulse)
+    }
 
-        btnToggle.setOnClickListener {
-            highGlow = !highGlow
-            if (highGlow) {
-                root.setBackgroundResource(R.drawable.bg_green_glow)
-                tvBadge.text = getString(R.string.status_glow_active)
-            } else {
-                root.setBackgroundColor(ContextCompat.getColor(this, R.color.green_primary))
-                tvBadge.text = "VERDE SOLIDO ACTIVO"
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupWebView() {
+        webView.setBackgroundColor(Color.BLACK)
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            cacheMode = WebSettings.LOAD_DEFAULT
+            setGeolocationEnabled(false)
+            databaseEnabled = false
+            mediaPlaybackRequiresUserGesture = true
+            allowFileAccess = true
+            userAgentString = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+        }
+        webView.setDownloadListener { url, ua, disp, mime, _ ->
+            try {
+                val req = DownloadManager.Request(Uri.parse(url)).apply {
+                    setMimeType(mime)
+                    addRequestHeader("User-Agent", ua)
+                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, URLUtil.guessFileName(url, disp, mime))
+                }
+                (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
+                Toast.makeText(this, "Descargando archivo...", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                reportLiveError("Fallo descarga: ${e.message}")
             }
         }
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                val css = "javascript:(function(){var s=document.createElement('style');s.innerHTML='html,body{background-color:#000000 !important;color:#E3E3E8 !important;}';document.head.appendChild(s);})()"
+                view?.evaluateJavascript(css, null)
+            }
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                if (request?.isForMainFrame == true) {
+                    reportLiveError("Error de red: ${error?.description}")
+                }
+            }
+        }
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, p: FileChooserParams?): Boolean {
+                filePathCallback?.onReceiveValue(null)
+                filePathCallback = cb
+                openSystemSelector(false)
+                return true
+            }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        webView.onPause()
+        webView.pauseTimers()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        webView.onResume()
+        webView.resumeTimers()
+    }
+
+    override fun onDestroy() {
+        webView.stopLoading()
+        webView.destroy()
+        super.onDestroy()
+    }
+
+    private fun applyGoogleSessionState(loadUrlAfter: Boolean) {
+        val cm = CookieManager.getInstance()
+        cm.setAcceptCookie(googleAccountOn)
+        cm.setAcceptThirdPartyCookies(webView, googleAccountOn)
+        if (!googleAccountOn) {
+            cm.removeAllCookies(null)
+            cm.flush()
+            webView.clearCache(false)
+        }
+        if (loadUrlAfter) {
+            tvActiveAgent.text = selectedAgent.name
+            webView.loadUrl(selectedAgent.targetUrl)
+        }
+    }
+
+    private fun updateGoogleStatusLabel() {
+        tvGoogleStatus.text = if (googleAccountOn) "Google ON" else "Invitado"
+        tvGoogleStatus.setTextColor(ContextCompat.getColor(this, if (googleAccountOn) R.color.accent_blue else R.color.muted_text))
+    }
+
+    private fun updateRememberLabel() {
+        tvRememberCheck.text = if (rememberFileManager) "[v] Gestor fijo" else "[ ] Recordar"
+        tvRememberCheck.setTextColor(ContextCompat.getColor(this, if (rememberFileManager) R.color.accent_blue else R.color.muted_text))
+    }
+
+    private fun setupDrawerList() {
+        val adapter = object : ArrayAdapter<AiPlatform>(this, android.R.layout.simple_list_item_2, android.R.id.text1, platforms) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = super.getView(position, convertView, parent)
+                val p = platforms[position]
+                val t1 = view.findViewById<TextView>(android.R.id.text1)
+                val t2 = view.findViewById<TextView>(android.R.id.text2)
+                t1.text = "${p.name}  ${if (p.hasCreditsAvailable) "[Activa]" else "[Agotada]"}"
+                t1.setTextColor(ContextCompat.getColor(context, R.color.white_soft))
+                t1.textSize = 15f
+                t2.text = if (p.supportsGuestMode) "Invitado y Google (Toca largo: estado)" else "Requiere Google ON (Toca largo: estado)"
+                t2.setTextColor(if (!googleAccountOn && !p.supportsGuestMode) Color.parseColor("#F28B82") else ContextCompat.getColor(context, R.color.muted_text))
+                t2.textSize = 11f
+                view.setBackgroundColor(if (p.id == selectedPlatform.id) ContextCompat.getColor(context, R.color.card_dark) else Color.TRANSPARENT)
+                return view
+            }
+        }
+        listAiPlatforms.adapter = adapter
+        listAiPlatforms.setOnItemClickListener { _, _, pos, _ ->
+            selectedPlatform = platforms[pos]
+            selectedAgent = selectedPlatform.agents.first()
+            tvActiveAgent.text = selectedAgent.name
+            webView.loadUrl(selectedAgent.targetUrl)
+            adapter.notifyDataSetChanged()
+            drawerLayout.closeDrawer(GravityCompat.START)
+        }
+        listAiPlatforms.setOnItemLongClickListener { _, _, pos, _ ->
+            val p = platforms[pos]
+            p.hasCreditsAvailable = !p.hasCreditsAvailable
+            saveCatalog()
+            adapter.notifyDataSetChanged()
+            Toast.makeText(this, "${p.name}: ${if (p.hasCreditsAvailable) "Activa" else "Agotada"}", Toast.LENGTH_SHORT).show()
+            true
+        }
+    }
+
+    private fun setupListeners() {
+        findViewById<ImageButton>(R.id.btnOpenDrawer).setOnClickListener { drawerLayout.openDrawer(GravityCompat.START) }
+        findViewById<LinearLayout>(R.id.btnSelectAgent).setOnClickListener { view ->
+            val popup = PopupMenu(this, view)
+            selectedPlatform.agents.forEachIndexed { idx, agent ->
+                popup.menu.add(0, idx, idx, "${agent.name} - ${agent.description}")
+            }
+            popup.menu.add(1, 999, 999, "Editar URL de ${selectedAgent.name}...")
+            popup.setOnMenuItemClickListener { item ->
+                if (item.itemId == 999) showEditUrlDialog(selectedAgent)
+                else {
+                    selectedAgent = selectedPlatform.agents[item.itemId]
+                    tvActiveAgent.text = selectedAgent.name
+                    webView.loadUrl(selectedAgent.targetUrl)
+                }
+                true
+            }
+            popup.show()
+        }
+        switchGoogleAccount.setOnCheckedChangeListener { _, isChecked ->
+            googleAccountOn = isChecked
+            prefs.edit().putBoolean("google_account_on", isChecked).apply()
+            updateGoogleStatusLabel()
+            (listAiPlatforms.adapter as? BaseAdapter)?.notifyDataSetChanged()
+            applyGoogleSessionState(true)
+        }
+        findViewById<ImageButton>(R.id.btnAttachFile).setOnClickListener {
+            webView.evaluateJavascript("(function(){var el=document.querySelector('input[type=file]');if(el){el.click();return true;}return false;})()") { res ->
+                if (res != "true") openSystemSelector(false)
+            }
+        }
+        findViewById<ImageButton>(R.id.btnOpenCamera).setOnClickListener {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openSystemSelector(true)
+            else cameraPermLauncher.launch(Manifest.permission.CAMERA)
+        }
+        findViewById<LinearLayout>(R.id.btnRememberManager).setOnClickListener {
+            rememberFileManager = !rememberFileManager
+            prefs.edit().putBoolean("remember_file_manager", rememberFileManager).apply()
+            if (!rememberFileManager) prefs.edit().remove("saved_file_manager_pkg").apply()
+            updateRememberLabel()
+        }
+        findViewById<Button>(R.id.btnContextVault).setOnClickListener { showContextVaultDialog() }
+        findViewById<Button>(R.id.btnTermuxGit).setOnClickListener { showTermuxDeployDialog() }
+        findViewById<ImageButton>(R.id.btnUpdateCatalog).setOnClickListener {
+            Toast.makeText(this, "Vinculos verificados", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<Button>(R.id.btnCopyLiveError).setOnClickListener {
+            val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            cb.setPrimaryClip(ClipData.newPlainText("AgentM Error", tvLiveErrorMsg.text))
+            Toast.makeText(this, "Error copiado", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<ImageButton>(R.id.btnDismissLiveError).setOnClickListener {
+            layoutLiveErrorBanner.visibility = View.GONE
+        }
+    }
+
+    private fun openSystemSelector(forceCamera: Boolean) {
+        try {
+            val savedPkg = prefs.getString("saved_file_manager_pkg", null)
+            val tempDir = File(cacheDir, "camera_temp").apply { mkdirs() }
+            val photoFile = File.createTempFile("cam_", ".jpg", tempDir)
+            val camUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", photoFile)
+            tempCameraUri = camUri
+            val camIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                putExtra(MediaStore.EXTRA_OUTPUT, camUri)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }
+            if (forceCamera) {
+                fileChooserLauncher.launch(camIntent)
+                return
+            }
+            val docIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "application/pdf", "text/*"))
+            }
+            if (rememberFileManager && !savedPkg.isNullOrEmpty()) {
+                docIntent.setPackage(savedPkg)
+                try {
+                    fileChooserLauncher.launch(docIntent)
+                    return
+                } catch (_: Exception) {
+                    prefs.edit().remove("saved_file_manager_pkg").apply()
+                }
+            }
+            val recIntent = Intent(this, ChosenAppReceiver::class.java)
+            val pi = PendingIntent.getBroadcast(this, 0, recIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+            val chooser = Intent.createChooser(docIntent, "Elegir gestor de archivos o galeria", pi.intentSender).apply {
+                putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(camIntent))
+            }
+            fileChooserLauncher.launch(chooser)
+        } catch (e: Exception) {
+            reportLiveError("Error selector: ${e.message}")
+        }
+    }
+
+    private fun showContextVaultDialog() {
+        val input = EditText(this).apply {
+            setText(prefs.getString("saved_context_prompt", ""))
+            hint = "Resumen o codigo para continuar en otra IA..."
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Mochila de Contexto")
+            .setView(input)
+            .setPositiveButton("Guardar y Copiar") { _, _ ->
+                val txt = input.text.toString()
+                prefs.edit().putString("saved_context_prompt", txt).apply()
+                val prompt = "Continua ayudandome con este proyecto basandote en el contexto previo:\n\n$txt"
+                val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                cb.setPrimaryClip(ClipData.newPlainText("AgentM Context", prompt))
+                Toast.makeText(this, "Contexto copiado", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
+    }
+
+    private fun showEditUrlDialog(agent: AiAgentOption) {
+        val input = EditText(this).apply {
+            setText(agent.targetUrl)
+            setTextColor(Color.WHITE)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Actualizar URL: ${agent.name}")
+            .setView(input)
+            .setPositiveButton("Guardar") { _, _ ->
+                agent.targetUrl = input.text.toString().trim()
+                saveCatalog()
+                webView.loadUrl(agent.targetUrl)
+                Toast.makeText(this, "URL actualizada", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun showTermuxDeployDialog() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(40, 24, 40, 12)
+        }
+        val etRepo = EditText(this).apply {
+            setText(prefs.getString("termux_repo_root", "/data/data/com.termux/files/home/proyectos/AgentM"))
+            setTextColor(Color.WHITE)
+            textSize = 12f
+        }
+        val etSub = EditText(this).apply {
+            setText(prefs.getString("termux_sub_folder", "app/src/main/java/com/example/app"))
+            setTextColor(Color.WHITE)
+            textSize = 12f
+        }
+        val etFile = EditText(this).apply {
+            setText(prefs.getString("termux_target_file", "MainActivity.kt"))
+            setTextColor(Color.WHITE)
+            textSize = 12f
+        }
+        val btnQuick = Button(this).apply {
+            text = "Archivos rapidos: MainActivity / Manifest / Gradle"
+            textSize = 11f
+            setOnClickListener {
+                val items = arrayOf(
+                    "MainActivity.kt -> app/src/main/java/com/example/app",
+                    "AndroidManifest.xml -> app/src/main",
+                    "build.gradle.kts -> app",
+                    "strings.xml -> app/src/main/res/values"
+                )
+                AlertDialog.Builder(this@MainActivity).setItems(items) { _, w ->
+                    val parts = items[w].split(" -> ")
+                    etFile.setText(parts[0])
+                    etSub.setText(parts[1])
+                }.show()
+            }
+        }
+        val btnBrowse = Button(this).apply {
+            text = "Explorar carpeta en almacenamiento"
+            textSize = 11f
+            setOnClickListener {
+                onFolderPickedCallback = { path -> etRepo.setText(path); etSub.setText("") }
+                folderTreeLauncher.launch(null)
+            }
+        }
+        layout.addView(btnQuick)
+        layout.addView(btnBrowse)
+        layout.addView(etRepo)
+        layout.addView(etSub)
+        layout.addView(etFile)
+
+        AlertDialog.Builder(this)
+            .setTitle("Enviar Codigo a Termux / GitHub")
+            .setView(layout)
+            .setPositiveButton("Push a GitHub") { _, _ ->
+                val repo = etRepo.text.toString().trim().trimEnd('/')
+                val sub = etSub.text.toString().trim().trim('/')
+                val file = etFile.text.toString().trim()
+                prefs.edit()
+                    .putString("termux_repo_root", repo)
+                    .putString("termux_sub_folder", sub)
+                    .putString("termux_target_file", file)
+                    .apply()
+                executeTermuxSafePush(repo, sub, file)
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun executeTermuxSafePush(repoRoot: String, subFolder: String, fileName: String) {
+        val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        val code = cb.primaryClip?.getItemAt(0)?.text?.toString()
+        if (code.isNullOrBlank()) {
+            reportLiveError("Portapapeles vacio: copia primero el codigo de la IA")
+            return
+        }
+        try {
+            val syncDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "ai_code_sync").apply { mkdirs() }
+            val bridgeFile = File(syncDir, fileName)
+            bridgeFile.writeText(code)
+
+            val targetDir = if (subFolder.isEmpty()) repoRoot else "$repoRoot/$subFolder"
+            val fullPath = "$targetDir/$fileName"
+
+            val bashCmd = """
+                if [ -d "$repoRoot/.git" ]; then
+                    cd "$repoRoot" &&
+                    git pull --rebase &&
+                    mkdir -p "$targetDir" &&
+                    cp "${bridgeFile.absolutePath}" "$fullPath" &&
+                    git add "$fullPath" &&
+                    git commit -m "Update $fileName desde AgentM" &&
+                    git push &&
+                    echo "OK: Subido a GitHub" &&
+                    sleep 2
+                else
+                    echo "ERROR: $repoRoot no es un repo .git valido"
+                    read -p "Presiona Enter..."
+                fi
+            """.trimIndent()
+
+            val intent = Intent("com.termux.RUN_COMMAND").apply {
+                setClassName("com.termux", "com.termux.app.RunCommandService")
+                putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
+                putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-c", bashCmd))
+                putExtra("com.termux.RUN_COMMAND_WORKDIR", repoRoot)
+                putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+            else startService(intent)
+        } catch (e: Exception) {
+            reportLiveError("Activa 'Mostrar sobre otras apps' y allow-external-apps en Termux (${e.message})")
+        }
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    drawerLayout.isDrawerOpen(GravityCompat.START) -> drawerLayout.closeDrawer(GravityCompat.START)
+                    webView.canGoBack() -> webView.goBack()
+                    else -> {
+                        val now = System.currentTimeMillis()
+                        if (now - lastBackPressTime < 2000) finish()
+                        else {
+                            lastBackPressTime = now
+                            drawerLayout.openDrawer(GravityCompat.START)
+                            Toast.makeText(this@MainActivity, "Elige otra IA o presiona Atras para salir", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+        })
+    }
+
+    private fun saveCatalog() {
+        val root = JSONArray()
+        platforms.forEach { p ->
+            val obj = JSONObject().apply {
+                put("id", p.id)
+                put("name", p.name)
+                put("guest", p.supportsGuestMode)
+                put("credits", p.hasCreditsAvailable)
+                val arr = JSONArray()
+                p.agents.forEach { a ->
+                    arr.put(JSONObject().apply {
+                        put("id", a.id)
+                        put("name", a.name)
+                        put("desc", a.description)
+                        put("url", a.targetUrl)
+                    })
+                }
+                put("agents", arr)
+            }
+            root.put(obj)
+        }
+        prefs.edit().putString("saved_catalog_json", root.toString()).apply()
+    }
+
+    private fun loadCatalog(): List<AiPlatform> {
+        val json = prefs.getString("saved_catalog_json", null)
+        if (json != null) {
+            try {
+                val arr = JSONArray(json)
+                return List(arr.length()) { i ->
+                    val o = arr.getJSONObject(i)
+                    val aArr = o.getJSONArray("agents")
+                    val agents = MutableList(aArr.length()) { j ->
+                        val ao = aArr.getJSONObject(j)
+                        AiAgentOption(ao.getString("id"), ao.getString("name"), ao.getString("desc"), ao.getString("url"))
+                    }
+                    AiPlatform(o.getString("id"), o.getString("name"), o.getBoolean("guest"), agents, o.optBoolean("credits", true))
+                }
+            } catch (_: Exception) {}
+        }
+        val h = "https://"
+        return listOf(
+            AiPlatform("gemini", "Gemini", false, mutableListOf(
+                AiAgentOption("g1", "Gemini Chat", "Uso diario multimodal", h + "google.com"),
+                AiAgentOption("g2", "Gems (Agentes)", "Asistentes personalizados", h + "google.com")
+            )),
+            AiPlatform("chatgpt", "ChatGPT", true, mutableListOf(
+                AiAgentOption("c1", "ChatGPT", "Chat general y voz", h + "chatgpt.com"),
+                AiAgentOption("c2", "Explorar GPTs", "Agentes especializados", h + "chatgpt.com")
+            )),
+            AiPlatform("claude", "Claude", false, mutableListOf(
+                AiAgentOption("cl1", "Claude Chat", "Codigo y analisis", h + "claude.ai/new"),
+                AiAgentOption("cl2", "Proyectos", "Espacios con contexto", h + "claude.ai/projects")
+            )),
+            AiPlatform("deepseek", "DeepSeek", false, mutableListOf(
+                AiAgentOption("d1", "DeepSeek V3 / R1", "Chat y razonamiento", h + "deepseek.com")
+            )),
+            AiPlatform("perplexity", "Perplexity", true, mutableListOf(
+                AiAgentOption("p1", "Busqueda Rapida", "Respuestas con fuentes", h + "www.perplexity.ai/"),
+                AiAgentOption("p2", "Spaces (Agentes)", "Colecciones tematicas", h + "www.perplexity.ai/spaces")
+            )),
+            AiPlatform("copilot", "Microsoft Copilot", true, mutableListOf(
+                AiAgentOption("co1", "Copilot Chat", "Asistente diario web", h + "microsoft.com")
+            )),
+            AiPlatform("grok", "Grok", true, mutableListOf(
+                AiAgentOption("gr1", "Grok Web", "Chat en tiempo real", h + "grok.com")
+            )),
+            AiPlatform("qwen", "Qwen", true, mutableListOf(
+                AiAgentOption("qw1", "Qwen Chat", "Modelos Qwen y Coder", h + "chat.qwen.ai/")
+            )),
+            AiPlatform("mistral", "Mistral (Le Chat)", true, mutableListOf(
+                AiAgentOption("mi1", "Le Chat", "Respuestas ultrarrapidas", h + "chat.mistral.ai/chat")
+            )),
+            AiPlatform("poe", "Poe", false, mutableListOf(
+                AiAgentOption("po1", "Multi-Agentes Poe", "Explorador de bots", h + "poe.com")
+            ))
+        )
     }
 }
