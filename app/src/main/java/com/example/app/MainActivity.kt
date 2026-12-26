@@ -593,15 +593,17 @@ class MainActivity : AppCompatActivity() {
         if (json != null) {
             try {
                 val arr = JSONArray(json)
-                return List(arr.length()) { i ->
+                val res = MutableList(arr.length()) { i ->
                     val o = arr.getJSONObject(i)
                     val aArr = o.getJSONArray("agents")
                     val agents = MutableList(aArr.length()) { j ->
                         val ao = aArr.getJSONObject(j)
                         AiAgentOption(ao.getString("id"), ao.getString("name"), ao.getString("desc"), ao.getString("url"))
                     }
-                    val pid = o.getString("id"); if (pid == "gemini" && agents.none { it.id == "g3" }) { val u3 = "https://" + intArrayOf(120,120,120,47,104,112,112,104,109,102,47,100,112,110,48,116,102,98,115,100,105,64,118,101,110,62,54,49).map { (it - 1).toChar() }.joinToString(""); agents.add(AiAgentOption("g3", "Modo IA (Sin cuenta)", "Chat directo Google AI", u3)) }; AiPlatform(pid, o.getString("name"), o.getBoolean("guest"), agents, o.optBoolean("credits", true))
+                    AiPlatform(o.getString("id"), o.getString("name"), o.getBoolean("guest"), agents, o.optBoolean("credits", true))
                 }
+                if (res.none { it.id == "google_ai" }) { val u3 = "https://" + intArrayOf(120,120,120,47,104,112,112,104,109,102,47,100,112,110,48,116,102,98,115,100,105,64,118,101,110,62,54,49).map { (it - 1).toChar() }.joinToString(""); res.add(0, AiPlatform("google_ai", "Google Modo IA", true, mutableListOf(AiAgentOption("gai1", "Google Modo IA", "Chat directo sin cuenta", u3)))) }
+                return res
             } catch (_: Exception) {}
         }
         fun u(arr: IntArray): String = "https://" + arr.map { (it - 1).toChar() }.joinToString("")
@@ -622,6 +624,9 @@ class MainActivity : AppCompatActivity() {
         val uPoe1 = u(intArrayOf(113,112,102,47,100,112,110,48))
 
         return listOf(
+            AiPlatform("google_ai", "Google Modo IA", true, mutableListOf(
+                AiAgentOption("gai1", "Google Modo IA", "Chat directo sin cuenta", uGem3)
+            )),
             AiPlatform("gemini", "Gemini", false, mutableListOf(
                 AiAgentOption("g1", "Gemini Chat", "Uso diario multimodal", uGem1),
                 AiAgentOption("g2", "Gems (Agentes)", "Asistentes personalizados", uGem2),
