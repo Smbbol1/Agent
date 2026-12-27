@@ -149,7 +149,7 @@ class MainActivity : AppCompatActivity() {
         setupBackNavigation()
         val savedUrl = prefs.getString("last_chat_url", null)
         applyGoogleSessionState(false)
-        if (savedInstanceState != null) webView.restoreState(savedInstanceState) else webView.loadUrl(savedUrl ?: selectedAgent.targetUrl)
+        val r=(savedInstanceState!=null&&webView.restoreState(savedInstanceState)!=null)||restoreWebViewFromDisk();if(!r)webView.loadUrl(savedUrl?:selectedAgent.targetUrl)
         if (ContextCompat.checkSelfPermission(this, "com.termux.permission.RUN_COMMAND") != PackageManager.PERMISSION_GRANTED) termuxPermLauncher.launch("com.termux.permission.RUN_COMMAND")
     }
 
@@ -239,11 +239,36 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); webView.saveState(outState); webView.url?.let { prefs.edit().putString("last_chat_url", it).apply() } }
 
-    override fun onPause() {
-        super.onPause()
-        webView.onPause()
-        webView.pauseTimers()
-    }
+    override fun onPause(){
+saveWebViewToDisk()
+android.webkit.CookieManager.getInstance().flush()
+super.onPause()
+webView.onPause()
+}
+private fun saveWebViewToDisk(){
+try{
+val b=Bundle()
+if(webView.saveState(b)!=null){
+val x=android.os.Parcel.obtain()
+b.writeToParcel(x,0)
+File(filesDir,"webview_state.bin").writeBytes(x.marshall())
+x.recycle()
+}
+}catch(_:Exception){}
+}
+private fun restoreWebViewFromDisk():Boolean{
+return try{
+val f=File(filesDir,"webview_state.bin")
+if(!f.exists()||f.length()==0L)return false
+val bs=f.readBytes()
+val x=android.os.Parcel.obtain()
+x.unmarshall(bs,0,bs.size)
+x.setDataPosition(0)
+val b=Bundle.CREATOR.createFromParcel(x)
+x.recycle()
+webView.restoreState(b)!=null
+}catch(_:Exception){false}
+}
 
     override fun onResume() {
         super.onResume()
