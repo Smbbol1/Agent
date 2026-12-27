@@ -370,8 +370,13 @@ class MainActivity : AppCompatActivity() {
             cb.setPrimaryClip(ClipData.newPlainText("AgentM Error", tvLiveErrorMsg.text))
             Toast.makeText(this, "Error copiado", Toast.LENGTH_SHORT).show()
         }
-        findViewById<ImageButton>(R.id.btnDismissLiveError).setOnClickListener {
-            layoutLiveErrorBanner.visibility = View.GONE
+        findViewById<ImageButton>(R.id.btnDismissLiveError).apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                tvLiveErrorMsg.text = ""
+                layoutLiveErrorBanner.visibility = View.GONE
+            }
         }
     }
 
