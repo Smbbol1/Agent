@@ -13,78 +13,6 @@
         android:background="@color/oled_black">
 
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:paddingHorizontal="8dp"
-            android:background="@color/oled_black">
-
-            <ImageButton
-                android:id="@+id/btnOpenDrawer"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@android:drawable/ic_menu_sort_by_size"
-                app:tint="@color/white_soft" />
-
-            <LinearLayout
-                android:id="@+id/btnSelectAgent"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_weight="1"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:paddingHorizontal="6dp">
-
-                <TextView
-                    android:id="@+id/tvActiveAgent"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Gemini Chat"
-                    android:textColor="@color/white_soft"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
-                    android:maxLines="1"
-                    android:ellipsize="end" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text=" v"
-                    android:textColor="@color/muted_text"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:paddingHorizontal="8dp"
-                android:background="@color/card_dark">
-
-                <TextView
-                    android:id="@+id/tvGoogleStatus"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Google ON"
-                    android:textColor="@color/accent_blue"
-                    android:textSize="11sp"
-                    android:textStyle="bold"
-                    android:layout_marginEnd="4dp" />
-
-                <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/switchGoogleAccount"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checked="true" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border_subtle" />
-
-        <LinearLayout
             android:id="@+id/layoutLiveErrorBanner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -137,10 +65,10 @@
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="50dp"
+            android:layout_height="44dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:paddingHorizontal="6dp"
+            android:paddingHorizontal="3dp"
             android:background="@color/oled_black">
 
             <LinearLayout
@@ -152,22 +80,7 @@
                 android:paddingHorizontal="4dp"
                 android:background="@color/card_dark">
 
-                <ImageButton
-                    android:id="@+id/btnAttachFile"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:src="@android:drawable/ic_menu_upload"
-                    app:tint="@color/white_soft" />
-
-                <LinearLayout android:layout_width="wrap_content" android:layout_height="30dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="4dp" android:layout_marginEnd="4dp" android:background="@color/oled_black"><TextView android:id="@+id/tvGoogleStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Invitado" android:textColor="@color/accent_blue" android:textSize="10sp" android:textStyle="bold" android:layout_marginEnd="2dp" /><androidx.appcompat.widget.SwitchCompat android:id="@+id/switchGoogleAccount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" /></LinearLayout><ImageButton
-                    android:id="@+id/btnOpenCamera"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:src="@android:drawable/ic_menu_camera"
-                    app:tint="@color/white_soft" />
-
+                <ImageButton android:id="@+id/btnOpenDrawer" android:layout_width="26dp" android:layout_height="26dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@android:drawable/ic_menu_sort_by_size" app:tint="@color/white_soft" /><LinearLayout android:id="@+id/btnSelectAgent" android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="2dp"><TextView android:id="@+id/tvActiveAgent" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Gemini Chat" android:textColor="@color/white_soft" android:textSize="11sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" /><TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text=" v" android:textColor="@color/muted_text" android:textSize="10sp" /></LinearLayout><LinearLayout android:layout_width="wrap_content" android:layout_height="28dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="2dp" android:layout_marginEnd="2dp" android:background="@color/card_dark"><TextView android:id="@+id/tvGoogleStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Invitado" android:textColor="@color/accent_blue" android:textSize="9sp" android:textStyle="bold" /><androidx.appcompat.widget.SwitchCompat android:id="@+id/switchGoogleAccount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:scaleX="0.72" android:scaleY="0.72" android:checked="true" /></LinearLayout>
                 <LinearLayout
                     android:id="@+id/btnRememberManager"
                     android:layout_width="wrap_content"

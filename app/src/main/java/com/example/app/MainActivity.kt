@@ -371,15 +371,6 @@ webView.restoreState(b)!=null
             (listAiPlatforms.adapter as? BaseAdapter)?.notifyDataSetChanged()
             applyGoogleSessionState(true)
         }
-        findViewById<ImageButton>(R.id.btnAttachFile).setOnClickListener {
-            webView.evaluateJavascript("(function(){var el=document.querySelector('input[type=file]');if(el){el.click();return true;}return false;})()") { res ->
-                if (res != "true") openSystemSelector(false)
-            }
-        }
-        findViewById<ImageButton>(R.id.btnOpenCamera).setOnClickListener {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openSystemSelector(true)
-            else cameraPermLauncher.launch(Manifest.permission.CAMERA)
-        }
         findViewById<LinearLayout>(R.id.btnRememberManager).setOnClickListener {
             rememberFileManager = !rememberFileManager
             prefs.edit().putBoolean("remember_file_manager", rememberFileManager).apply()
