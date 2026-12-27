@@ -610,7 +610,7 @@ webView.restoreState(b)!=null
                 webView.postDelayed({
                     val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                     val code = (directText?.takeIf { it.isNotBlank() } ?: cb.primaryClip?.getItemAt(0)?.text?.toString() ?: "").trim()
-                    val now = System.currentTimeMillis(); if (!termuxAutoPaste) { reportLiveError("Termux AutoPaste desactivado"); return@postDelayed }; if (code.isEmpty()) { reportLiveError("Copiar vacio: sin texto en portapapeles"); return@postDelayed }; if (code.hashCode() == lastAutoExecHash && now - lastAutoExecTime <= 2500L) { reportLiveError("Ignorado (<2.5s): mismo bloque repetido"); return@postDelayed }; if (true) {
+                    val now = System.currentTimeMillis(); if (!termuxAutoPaste) { reportLiveError("Termux AutoPaste desactivado"); return@postDelayed }; if (code.isEmpty()) { reportLiveError("Copiar vacio: sin texto en portapapeles"); return@postDelayed }; if (code.hashCode() == lastAutoExecHash && now - lastAutoExecTime <= 2500L) { return@postDelayed }; if (true) {
                         lastAutoExecHash = code.hashCode(); lastAutoExecTime = now
                         val repo = currentRepoPath()
                         val b64 = android.util.Base64.encodeToString((code + "\n").toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
