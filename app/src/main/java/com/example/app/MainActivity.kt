@@ -72,6 +72,8 @@ class MainActivity : AppCompatActivity() {
     private var lastBackPressTime = 0L
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var tempCameraUri: Uri? = null
+    private var pendingWebPermissionRequest: PermissionRequest? = null
+    private val webMediaPermLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res -> val req = pendingWebPermissionRequest; pendingWebPermissionRequest = null; if (req != null) { if (res.values.all { it }) req.grant(req.resources) else { req.deny(); reportLiveError("Permiso de microfono o camara denegado") } } }
     private var onFolderPickedCallback: ((String) -> Unit)? = null
     private var pendingTermuxAction: (() -> Unit)? = null
     private val termuxPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) { pendingTermuxAction?.invoke(); pendingTermuxAction = null } else showTermuxPermHelp() }
@@ -191,7 +193,7 @@ class MainActivity : AppCompatActivity() {
             databaseEnabled = true
             javaScriptCanOpenWindowsAutomatically = true
             setSupportMultipleWindows(false)
-            mediaPlaybackRequiresUserGesture = true
+            mediaPlaybackRequiresUserGesture = false
             allowFileAccess = true
             userAgentString = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
         }
@@ -224,6 +226,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) { runOnUiThread { val perms = mutableListOf<String>(); if (request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) perms.add(Manifest.permission.RECORD_AUDIO); if (request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) perms.add(Manifest.permission.CAMERA); val miss = perms.filter { ContextCompat.checkSelfPermission(this@MainActivity, it) != PackageManager.PERMISSION_GRANTED }; if (miss.isEmpty()) request.grant(request.resources) else { pendingWebPermissionRequest?.deny(); pendingWebPermissionRequest = request; webMediaPermLauncher.launch(miss.toTypedArray()) } } }
             override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, p: FileChooserParams?): Boolean {
                 filePathCallback?.onReceiveValue(null)
                 filePathCallback = cb
