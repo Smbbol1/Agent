@@ -212,6 +212,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
         webView.webViewClient = object : WebViewClient() {
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                if (!url.isNullOrBlank() && url.startsWith("http")) {
+                    prefs.edit().putString("last_chat_url", url).apply()
+                }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 if (!url.isNullOrBlank() && url.startsWith("http")) prefs.edit().putString("last_chat_url", url).putString("last_platform_id", selectedPlatform.id).putString("last_agent_id", selectedAgent.id).apply()
@@ -239,13 +246,26 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); webView.saveState(outState); webView.url?.let { prefs.edit().putString("last_chat_url", it).apply() } }
 
-    override fun onPause(){
-saveWebViewToDisk()
-android.webkit.CookieManager.getInstance().flush()
-super.onPause()
-webView.onPause()
-}
-private fun saveWebViewToDisk(){
+    override fun onPause() {
+        persistSessionNow()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        persistSessionNow()
+        super.onStop()
+    }
+
+    private fun persistSessionNow() {
+        val u = webView.url ?: ""
+        if (u.startsWith("http")) {
+            prefs.edit().putString("last_chat_url", u).commit()
+        }
+        saveWebViewToDisk()
+        android.webkit.CookieManager.getInstance().flush()
+    }
+
+    private fun saveWebViewToDisk(){
 try{
 val b=Bundle()
 if(webView.saveState(b)!=null){
