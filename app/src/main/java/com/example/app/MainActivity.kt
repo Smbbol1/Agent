@@ -583,7 +583,7 @@ class MainActivity : AppCompatActivity() {
                         val b64 = android.util.Base64.encodeToString((code + "\n").toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
                         val r64 = android.util.Base64.encodeToString(repo.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
                         val st = "/data/data/com.termux/files/usr/tmp/agentm_tmux.state"; val sh = "/data/data/com.termux/files/usr/tmp/agentm_exec.sh"
-                    val cmd = "TARGET=\$(echo '$r64' | base64 -d); mkdir -p \"$TARGET\" && cd \"$TARGET\" && echo '$b64' | base64 -d > $sh; if ! command -v tmux >/dev/null 2>&1; then echo NO_TMUX > $st; bash $sh; elif ! tmux has-session 2>/dev/null; then echo NO_SESSION > $st; bash $sh; else echo OK > $st; tmux send-keys \"cd \\"$TARGET\\" && bash $sh\" Enter; fi"
+                    val cmd = "TARGET=\$(echo '$r64' | base64 -d); mkdir -p \"\$TARGET\" && cd \"\$TARGET\" && echo '$b64' | base64 -d > $sh; if ! command -v tmux >/dev/null 2>&1; then echo NO_TMUX > $st; bash $sh; elif ! tmux has-session 2>/dev/null; then echo NO_SESSION > $st; bash $sh; else echo OK > $st; tmux send-keys \"cd \\"\$TARGET\\" && bash $sh\" Enter; fi"
                     sendCommandToTermux(cmd, false)
                     webView.postDelayed({ val v = runCatching { java.io.File(st).readText().trim() }.getOrDefault(""); if (v == "NO_TMUX") reportLiveError("Nota Termux: instala tmux (pkg install -y tmux) y ejecuta tmux para verlo en vivo") else if (v == "NO_SESSION") reportLiveError("Nota Termux: escribe tmux en Termux para ver los comandos ejecutarse en vivo") }, 1100L)
                     }
