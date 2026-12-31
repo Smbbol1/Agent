@@ -100,7 +100,8 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <Button
+            <ImageButton android:id="@+id/btnQuickCamera" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginStart="3dp" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Camara" android:src="@android:drawable/ic_menu_camera" app:tint="@color/accent_blue" />
+        <Button
                 android:id="@+id/btnContextVault"
                 android:layout_width="wrap_content"
                 android:layout_height="38dp"
@@ -112,7 +113,7 @@
                 android:layout_marginStart="4dp" />
 
             <Button
-                android:id="@+id/btnTermuxAuto" android:layout_width="wrap_content" android:layout_height="38dp" android:text="Auto ON" android:textSize="10sp" android:textStyle="bold" android:textAllCaps="false" android:textColor="@color/accent_blue" android:backgroundTint="@color/card_dark" android:layout_marginStart="4dp" /><Button android:id="@+id/btnTermuxGit"
+                android:id="@+id/btnTermuxAuto" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="0dp" android:paddingHorizontal="6dp" android:text="Auto ON" android:textSize="10sp" android:textStyle="bold" android:textAllCaps="false" android:textColor="@color/accent_blue" android:backgroundTint="@color/card_dark" android:layout_marginStart="4dp" /><Button android:id="@+id/btnTermuxGit"
                 android:layout_width="wrap_content"
                 android:layout_height="38dp"
                 android:text=">_ Agent"

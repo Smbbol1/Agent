@@ -90,7 +90,15 @@ class MainActivity : AppCompatActivity() {
             tempCameraUri != null && result.resultCode == RESULT_OK -> arrayOf(tempCameraUri!!)
             else -> null
         }
-        filePathCallback?.onReceiveValue(uris)
+        if (filePathCallback != null) {
+            filePathCallback?.onReceiveValue(uris)
+        } else if (uris != null && uris.isNotEmpty()) {
+            runCatching {
+                val dst = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "AgentM_${System.currentTimeMillis()}.jpg")
+                contentResolver.openInputStream(uris[0])?.use { inp -> dst.outputStream().use { out -> inp.copyTo(out) } }
+                Toast.makeText(this, "Foto guardada en Descargas: ${dst.name}", Toast.LENGTH_LONG).show()
+            }
+        }
         filePathCallback = null
         tempCameraUri = null
     }
@@ -147,9 +155,10 @@ class MainActivity : AppCompatActivity() {
         setupDrawerList()
         setupListeners()
         setupBackNavigation()
-        val savedUrl = prefs.getString("last_chat_url", null)
+        val savedUrl = prefs.getString("last_url_" + selectedAgent.id, prefs.getString("last_chat_url", null))
         applyGoogleSessionState(false)
-        val r=(savedInstanceState!=null&&webView.restoreState(savedInstanceState)!=null)||restoreWebViewFromDisk();if(!r)webView.loadUrl(savedUrl?:selectedAgent.targetUrl)
+        val r = (savedInstanceState != null && webView.restoreState(savedInstanceState) != null)
+        if (!r) webView.loadUrl(savedUrl ?: selectedAgent.targetUrl)
         if (ContextCompat.checkSelfPermission(this, "com.termux.permission.RUN_COMMAND") != PackageManager.PERMISSION_GRANTED) termuxPermLauncher.launch("com.termux.permission.RUN_COMMAND")
     }
 
@@ -215,7 +224,7 @@ class MainActivity : AppCompatActivity() {
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
                 if (!url.isNullOrBlank() && url.startsWith("http")) {
-                    prefs.edit().putString("last_chat_url", url).apply()
+                    prefs.edit().putString("last_chat_url", url).putString("last_url_" + selectedAgent.id, url).apply()
                 }
             }
 
@@ -225,6 +234,11 @@ class MainActivity : AppCompatActivity() {
                 view?.evaluateJavascript("(function(){if(!window._agHook){window._agHook=1;if(navigator.clipboard&&navigator.clipboard.writeText){var ow=navigator.clipboard.writeText.bind(navigator.clipboard);navigator.clipboard.writeText=function(t){try{AgentBridge.onCopyClicked(String(t||''));}catch(e){}return ow(t);};}try{var oe=document.execCommand;document.execCommand=function(c){var r=oe.apply(this,arguments);if(String(c).toLowerCase()==='copy'){setTimeout(function(){try{AgentBridge.onCopyClicked('')}catch(e){}},120);}return r;};}catch(e){}document.addEventListener('copy',function(){setTimeout(function(){try{AgentBridge.onCopyClicked('');}catch(e){}},80);},true);document.addEventListener('click',function(e){var b=e.target.closest('button,[role=button]');if(b){var t=(b.innerText||b.getAttribute('aria-label')||'').toLowerCase();if(t.indexOf('cop')!=-1)AgentBridge.onCopyClicked('');}},true);}})()", null)
                 val css = "javascript:(function(){var s=document.createElement('style');s.innerHTML='html,body{background-color:#000000 !important;color:#E3E3E8 !important;}';document.head.appendChild(s);})()"
                 view?.evaluateJavascript(css, null)
+            }
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                val u = prefs.getString("last_url_" + selectedAgent.id, prefs.getString("last_chat_url", selectedAgent.targetUrl)) ?: selectedAgent.targetUrl
+                runOnUiThread { webView.loadUrl(u) }
+                return true
             }
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                 if (request?.isForMainFrame == true) {
@@ -246,6 +260,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); webView.saveState(outState); webView.url?.let { prefs.edit().putString("last_chat_url", it).apply() } }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) persistSessionNow()
+    }
     override fun onPause() {
         persistSessionNow()
         super.onPause()
@@ -259,7 +277,15 @@ class MainActivity : AppCompatActivity() {
     private fun persistSessionNow() {
         val u = webView.url ?: ""
         if (u.startsWith("http")) {
-            prefs.edit().putString("last_chat_url", u).commit()
+            prefs.edit().putString("last_chat_url", u).putString("last_url_" + selectedAgent.id, u).commit()
+        }
+        runCatching {
+            webView.evaluateJavascript("window.location.href") { raw ->
+                val domUrl = raw?.trim('"') ?: ""
+                if (domUrl.startsWith("http")) {
+                    prefs.edit().putString("last_chat_url", domUrl).putString("last_url_" + selectedAgent.id, domUrl).apply()
+                }
+            }
         }
         saveWebViewToDisk()
         android.webkit.CookieManager.getInstance().flush()
@@ -294,6 +320,11 @@ webView.restoreState(b)!=null
         super.onResume()
         webView.onResume()
         webView.resumeTimers()
+        val cur = webView.url
+        if (cur.isNullOrBlank() || cur == "about:blank") {
+            val u = prefs.getString("last_url_" + selectedAgent.id, prefs.getString("last_chat_url", selectedAgent.targetUrl)) ?: selectedAgent.targetUrl
+            webView.loadUrl(u)
+        }
     }
 
     override fun onDestroy() {
@@ -306,7 +337,7 @@ webView.restoreState(b)!=null
         val cm = CookieManager.getInstance()
         cm.setAcceptCookie(true)
         cm.setAcceptThirdPartyCookies(webView, true)
-        if (!googleAccountOn) {
+        if (!googleAccountOn && loadUrlAfter) {
             cm.removeAllCookies(null)
             cm.flush()
             WebStorage.getInstance().deleteAllData()
@@ -350,8 +381,9 @@ webView.restoreState(b)!=null
             selectedPlatform = platforms[pos]
             selectedAgent = selectedPlatform.agents.first()
             tvActiveAgent.text = selectedAgent.name
-            prefs.edit().remove("last_chat_url").putString("last_platform_id", selectedPlatform.id).putString("last_agent_id", selectedAgent.id).apply()
-            webView.loadUrl(selectedAgent.targetUrl)
+            val u = prefs.getString("last_url_" + selectedAgent.id, selectedAgent.targetUrl) ?: selectedAgent.targetUrl
+            prefs.edit().putString("last_chat_url", u).putString("last_platform_id", selectedPlatform.id).putString("last_agent_id", selectedAgent.id).apply()
+            webView.loadUrl(u)
             adapter.notifyDataSetChanged()
             drawerLayout.closeDrawer(GravityCompat.START)
         }
@@ -372,13 +404,19 @@ webView.restoreState(b)!=null
             selectedPlatform.agents.forEachIndexed { idx, agent ->
                 popup.menu.add(0, idx, idx, "${agent.name} - ${agent.description}")
             }
+            popup.menu.add(1, 998, 998, "Nuevo chat limpio (${selectedAgent.name})")
             popup.menu.add(1, 999, 999, "Editar URL de ${selectedAgent.name}...")
             popup.setOnMenuItemClickListener { item ->
                 if (item.itemId == 999) showEditUrlDialog(selectedAgent)
-                else {
+                else if (item.itemId == 998) {
+                    prefs.edit().remove("last_url_" + selectedAgent.id).putString("last_chat_url", selectedAgent.targetUrl).apply()
+                    webView.loadUrl(selectedAgent.targetUrl)
+                } else {
                     selectedAgent = selectedPlatform.agents[item.itemId]
                     tvActiveAgent.text = selectedAgent.name
-                    webView.loadUrl(selectedAgent.targetUrl)
+                    val u = prefs.getString("last_url_" + selectedAgent.id, selectedAgent.targetUrl) ?: selectedAgent.targetUrl
+                    prefs.edit().putString("last_chat_url", u).putString("last_agent_id", selectedAgent.id).apply()
+                    webView.loadUrl(u)
                 }
                 true
             }
@@ -396,6 +434,10 @@ webView.restoreState(b)!=null
             prefs.edit().putBoolean("remember_file_manager", rememberFileManager).apply()
             if (!rememberFileManager) prefs.edit().remove("saved_file_manager_pkg").apply()
             updateRememberLabel()
+        }
+        findViewById<ImageButton>(R.id.btnQuickCamera).setOnClickListener {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openSystemSelector(true)
+            else cameraPermLauncher.launch(Manifest.permission.CAMERA)
         }
         findViewById<Button>(R.id.btnContextVault).setOnClickListener { showContextVaultDialog() }
         btnTermuxGit.setOnClickListener { showQuickRepoPicker() }
