@@ -622,11 +622,7 @@ webView.restoreState(b)!=null
     }
 
 	private fun showContextVaultDialog() {
-		val input = EditText(this).apply {
-			setText("Extrayendo resumen tecnico del chat...")
-			setTextColor(Color.WHITE)
-			minLines = 8; maxLines = 14
-		}
+		val input = EditText(this).apply { setText("Extrayendo resumen tecnico del chat..."); setTextColor(Color.WHITE); minLines = 8; maxLines = 14 }
 		val js = "(function(){try{var els=document.querySelectorAll('article,[data-message-author-role],.conversation-turn,.message-content,main p,main pre');var out=[];els.forEach(function(e){var tx=(e.innerText||'').trim();if(tx.length>15&&out.indexOf(tx)===-1)out.push(tx);});if(!out.length)out=[(document.body.innerText||'').trim()];return out.slice(-12).join('\n---\n').slice(0,4500);}catch(e){return '';}})()"
 		webView.evaluateJavascript(js) { raw ->
 			val clean = raw?.trim()?.removeSurrounding("\"")?.replace("\n", "
@@ -640,38 +636,36 @@ CONTENIDO Y AVANCES DEL CHAT:
 $clean" else prefs.getString("saved_context_prompt", "") ?: ""
 			input.setText(summary)
 		}
-		AlertDialog.Builder(this).setTitle("Mochila de Contexto (Tema)").setView(input)
-			.setPositiveButton("Guardar y Copiar") { _, _ ->
-				val txt = input.text.toString().trim()
-				val stamp = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
-				val prev = prefs.getString("saved_themes_hist", "") ?: ""
-				val entry = "[$stamp - ${selectedAgent.name}]
+		AlertDialog.Builder(this).setTitle("Mochila de Contexto (Tema)").setView(input).setPositiveButton("Guardar y Copiar") { _, _ ->
+			val txt = input.text.toString().trim()
+			val stamp = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+			val prev = prefs.getString("saved_themes_hist", "") ?: ""
+			val entry = "[$stamp - ${selectedAgent.name}]
 $txt"
-				val updated = (listOf(entry) + prev.split("
+			val updated = (listOf(entry) + prev.split("
 ===TEMA===
 ").filter { it.isNotBlank() }).take(15).joinToString("
 ===TEMA===
 ")
-				prefs.edit().putString("saved_context_prompt", txt).putString("saved_themes_hist", updated).apply()
-				val prompt = "Continua ayudandome con este proyecto basandote en el contexto previo:
+			prefs.edit().putString("saved_context_prompt", txt).putString("saved_themes_hist", updated).apply()
+			val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+			cb.setPrimaryClip(ClipData.newPlainText("AgentM Context", "Continua ayudandome con este proyecto basandote en el contexto previo:
 
-$txt"
-				val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-				cb.setPrimaryClip(ClipData.newPlainText("AgentM Context", prompt))
-				Toast.makeText(this, "Tema guardado y copiado", Toast.LENGTH_SHORT).show()
-			}.setNeutralButton("Temas guardados") { _, _ ->
-				val list = (prefs.getString("saved_themes_hist", "") ?: "").split("
+$txt"))
+			Toast.makeText(this, "Tema guardado y copiado", Toast.LENGTH_SHORT).show()
+		}.setNeutralButton("Temas guardados") { _, _ ->
+			val list = (prefs.getString("saved_themes_hist", "") ?: "").split("
 ===TEMA===
 ").filter { it.isNotBlank() }
-				if (list.isEmpty()) Toast.makeText(this, "Aun no hay temas guardados", Toast.LENGTH_SHORT).show()
-				else AlertDialog.Builder(this).setTitle("Recuperar tema guardado").setItems(list.map { it.lines().take(2).joinToString(" - ").take(55) }.toTypedArray()) { _, i ->
-					val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-					cb.setPrimaryClip(ClipData.newPlainText("AgentM Context", "Continua ayudandome con este proyecto basandote en el contexto previo:
+			if (list.isEmpty()) Toast.makeText(this, "Aun no hay temas guardados", Toast.LENGTH_SHORT).show()
+			else AlertDialog.Builder(this).setTitle("Recuperar tema guardado").setItems(list.map { it.lines().take(2).joinToString(" - ").take(55) }.toTypedArray()) { _, i ->
+				val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+				cb.setPrimaryClip(ClipData.newPlainText("AgentM Context", "Continua ayudandome con este proyecto basandote en el contexto previo:
 
 ${list[i]}"))
-					Toast.makeText(this, "Tema recuperado y copiado", Toast.LENGTH_SHORT).show()
-				}.show()
-			}.setNegativeButton("Cerrar", null).show()
+				Toast.makeText(this, "Tema recuperado y copiado", Toast.LENGTH_SHORT).show()
+			}.show()
+		}.setNegativeButton("Cerrar", null).show()
 	}
 
     private fun showEditUrlDialog(agent: AiAgentOption) {
