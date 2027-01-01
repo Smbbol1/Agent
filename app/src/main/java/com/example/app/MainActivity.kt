@@ -621,7 +621,8 @@ webView.restoreState(b)!=null
         }
     }
 
-	private fun showContextVaultDialog() {
+	private fun saveContextTxtToDownloads(content: String): String { val fn = "Tema_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault()).format(java.util.Date()) + ".txt"; val bytes = content.toByteArray(Charsets.UTF_8); if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) { try { val cv = ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, fn); put(MediaStore.Downloads.MIME_TYPE, "text/plain"); put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS); put(MediaStore.Downloads.IS_PENDING, 1) }; val u = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)!!; contentResolver.openOutputStream(u, "wt")!!.use { it.write(bytes); it.flush() }; cv.clear(); cv.put(MediaStore.Downloads.IS_PENDING, 0); contentResolver.update(u, cv, null, null); return fn } catch (e: Exception) { reportLiveError("Error Descargas: " + e.message) } }; return try { val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).apply { mkdirs() }; File(dir, fn).writeBytes(bytes); fn } catch (e: Exception) { val fb = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), fn); fb.writeBytes(bytes); fb.absolutePath } }
+    private fun showContextVaultDialog() {
 		val input = EditText(this).apply { setText("Extrayendo resumen tecnico del chat..."); setTextColor(Color.WHITE); minLines = 8; maxLines = 14 }
 		val js = "(function(){try{var els=document.querySelectorAll('article,[data-message-author-role],.conversation-turn,.message-content,main p,main pre');var out=[];els.forEach(function(e){var tx=(e.innerText||'').trim();if(tx.length>15&&out.indexOf(tx)===-1)out.push(tx);});if(!out.length)out=[(document.body.innerText||'').trim()];return out.slice(-12).join(' --- ').slice(0,4500);}catch(e){return '';}})()"
 		webView.evaluateJavascript(js) { raw ->
@@ -641,7 +642,7 @@ webView.restoreState(b)!=null
 			prefs.edit().putString("saved_context_prompt", txt).putString("saved_themes_hist", updated).apply()
 			val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
 			cb.setPrimaryClip(ClipData.newPlainText("AgentM Context", "Continua ayudandome con este proyecto basandote en el contexto previo:" + nl + nl + txt))
-			Toast.makeText(this, "Tema guardado y copiado", Toast.LENGTH_SHORT).show()
+			val savedFile = saveContextTxtToDownloads(txt); Toast.makeText(this, "Copiado y guardado en Descargas: " + savedFile, Toast.LENGTH_LONG).show()
 		}.setNeutralButton("Temas guardados") { _, _ ->
 			val nl = 10.toChar().toString(); val sep = nl + "===TEMA===" + nl
 			val list = (prefs.getString("saved_themes_hist", "") ?: "").split(sep).filter { it.isNotBlank() }
