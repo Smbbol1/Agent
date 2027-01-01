@@ -683,7 +683,7 @@ webView.restoreState(b)!=null
         btnTermuxGit.text = ">_ $name"
     }
 
-    private fun navigateTermuxToFolder(folderPath: String) { val r64 = android.util.Base64.encodeToString(folderPath.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP); val cmd = "DIR=$(echo '$r64' | base64 -d); mkdir -p \"${'$'}DIR\" && cd \"${'$'}DIR\" && if command -v tmux >/dev/null 2>&1; then if tmux has-session 2>/dev/null; then tmux send-keys -t 0 \"cd '${'$'}DIR' && clear\" Enter; else tmux new-session -d -s main -c \"${'$'}DIR\"; fi; fi"; sendCommandToTermux(cmd, true) }
+    private fun navigateTermuxToFolder(folderPath: String) { val r64 = android.util.Base64.encodeToString(folderPath.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP); val cmd = "DIR=$(echo '$r64' | base64 -d); mkdir -p \"${'$'}DIR\" && cd \"${'$'}DIR\" && if command -v tmux >/dev/null 2>&1; then if tmux has-session 2>/dev/null; then tmux send-keys -t 0 \"cd '${'$'}DIR' && clear\" Enter; else tmux new-session -d -s main -c \"${'$'}DIR\" && am startservice --user 0 -n com.termux/com.termux.app.RunCommandService -a com.termux.RUN_COMMAND --es com.termux.RUN_COMMAND_PATH /data/data/com.termux/files/usr/bin/tmux --esa com.termux.RUN_COMMAND_ARGUMENTS attach,-t,main --ez com.termux.RUN_COMMAND_BACKGROUND false; fi; fi"; sendCommandToTermux(cmd, true) }
     private fun showQuickRepoPicker() {
         val base = "/data/data/com.termux/files/home"
         val saved = prefs.getString("repo_history", "Agent,Fulguris,HeliBoard") ?: "Agent"
