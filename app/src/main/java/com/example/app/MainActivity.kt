@@ -678,12 +678,12 @@ webView.restoreState(b)!=null
     private fun updateTermuxAutoLabel() { btnTermuxAuto.text = if (termuxAutoPaste) "Auto ON" else "Auto OFF"; btnTermuxAuto.setTextColor(ContextCompat.getColor(this, if (termuxAutoPaste) R.color.accent_blue else R.color.muted_text)) }
 
 
-    private fun updateTermuxFolderLabel(); navigateTermuxToFolder(currentRepoPath()) {
+    private fun updateTermuxFolderLabel() {
         val name = currentRepoPath().trimEnd('/').substringAfterLast('/').ifEmpty { "Agent" }
         btnTermuxGit.text = ">_ $name"
     }
 
-    private fun navigateTermuxToFolder(folderPath: String) { val r64 = android.util.Base64.encodeToString(folderPath.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP); val cmd = "DIR=$(echo '$r64' | base64 -d); mkdir -p \"$DIR\" && cd \"$DIR\" && if command -v tmux >/dev/null 2>&1; then if tmux has-session 2>/dev/null; then tmux send-keys -t 0 \"cd '$DIR' && clear\" Enter; else tmux new-session -d -s main -c \"$DIR\"; fi; fi"; sendCommandToTermux(cmd, true) }
+    private fun navigateTermuxToFolder(folderPath: String) { val r64 = android.util.Base64.encodeToString(folderPath.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP); val cmd = "DIR=$(echo '$r64' | base64 -d); mkdir -p \"${'$'}DIR\" && cd \"${'$'}DIR\" && if command -v tmux >/dev/null 2>&1; then if tmux has-session 2>/dev/null; then tmux send-keys -t 0 \"cd '${'$'}DIR' && clear\" Enter; else tmux new-session -d -s main -c \"${'$'}DIR\"; fi; fi"; sendCommandToTermux(cmd, true) }
     private fun showQuickRepoPicker() {
         val base = "/data/data/com.termux/files/home"
         val saved = prefs.getString("repo_history", "Agent,Fulguris,HeliBoard") ?: "Agent"
