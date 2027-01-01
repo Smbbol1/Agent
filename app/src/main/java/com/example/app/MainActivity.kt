@@ -49,7 +49,11 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var prefs: SharedPreferences
     private lateinit var drawerLayout: DrawerLayout
-    private lateinit var webView: WebView
+    private lateinit var webViewContainer: FrameLayout
+	private val tabWebViews = mutableListOf<WebView>()
+	private var activeTabIndex = 0
+	private lateinit var btnTabs: Button
+	private lateinit var webView: WebView
     private lateinit var tvActiveAgent: TextView
     private lateinit var tvGoogleStatus: TextView
     private lateinit var switchGoogleAccount: SwitchCompat
@@ -157,14 +161,16 @@ class MainActivity : AppCompatActivity() {
         setupBackNavigation()
         val savedUrl = prefs.getString("last_url_" + selectedAgent.id, prefs.getString("last_chat_url", null))
         applyGoogleSessionState(false)
-        val r = (savedInstanceState != null && webView.restoreState(savedInstanceState) != null)
+        val r = restoreWebViewFromDisk()
         if (!r) webView.loadUrl(savedUrl ?: selectedAgent.targetUrl)
         if (ContextCompat.checkSelfPermission(this, "com.termux.permission.RUN_COMMAND") != PackageManager.PERMISSION_GRANTED) termuxPermLauncher.launch("com.termux.permission.RUN_COMMAND")
     }
 
     private fun bindViews() {
         drawerLayout = findViewById(R.id.drawerLayout)
-        webView = findViewById(R.id.aiWebView)
+        webViewContainer = findViewById(R.id.webViewContainer)
+		btnTabs = findViewById(R.id.btnTabs)
+		webView = createAndAttachWebView()
         tvActiveAgent = findViewById(R.id.tvActiveAgent)
         tvGoogleStatus = findViewById(R.id.tvGoogleStatus)
         switchGoogleAccount = findViewById(R.id.switchGoogleAccount)
@@ -191,7 +197,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun setupWebView() {
+    private fun setupWebView(target: WebView = webView) {
+		val webView = target
         webView.setBackgroundColor(Color.BLACK)
         webView.addJavascriptInterface(TermuxAutoBridge(), "AgentBridge")
         webView.settings.apply {
@@ -258,7 +265,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); webView.saveState(outState); webView.url?.let { prefs.edit().putString("last_chat_url", it).apply() } }
+    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); saveWebViewToDisk(); webView.url?.let { prefs.edit().putString("last_chat_url", it).apply() } }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
@@ -327,11 +334,61 @@ webView.restoreState(b)!=null
         }
     }
 
-    override fun onDestroy() {
-        webView.stopLoading()
-        webView.destroy()
-        super.onDestroy()
-    }
+	private fun createAndAttachWebView(): WebView {
+		val wv = WebView(this)
+		wv.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+		webViewContainer.addView(wv)
+		tabWebViews.add(wv)
+		activeTabIndex = tabWebViews.lastIndex
+		tabWebViews.forEachIndexed { idx, v -> v.visibility = if (idx == activeTabIndex) View.VISIBLE else View.GONE }
+		updateTabsButtonLabel()
+		return wv
+	}
+
+	private fun switchToTab(index: Int) {
+		if (index !in tabWebViews.indices) return
+		activeTabIndex = index
+		webView = tabWebViews[index]
+		tabWebViews.forEachIndexed { idx, v -> v.visibility = if (idx == index) View.VISIBLE else View.GONE }
+		webView.onResume()
+		updateTabsButtonLabel()
+	}
+
+	private fun updateTabsButtonLabel() {
+		if (::btnTabs.isInitialized) btnTabs.text = "+${tabWebViews.size}"
+	}
+
+	private fun showTabsManagerDialog() {
+		val items = mutableListOf("+ Nueva pestaña (${selectedAgent.name})")
+		tabWebViews.forEachIndexed { idx, wv ->
+			val mark = if (idx == activeTabIndex) "● " else "○ "
+			val title = wv.title?.takeIf { it.isNotBlank() }?.take(26) ?: selectedAgent.name
+			items.add("$mark Pestaña ${idx + 1}: $title")
+		}
+		AlertDialog.Builder(this).setTitle("Pestañas activas (${tabWebViews.size})").setItems(items.toTypedArray()) { _, which ->
+			if (which == 0) {
+				val newWv = createAndAttachWebView()
+				webView = newWv
+				setupWebView(newWv)
+				applyGoogleSessionState(false)
+				newWv.loadUrl(selectedAgent.targetUrl)
+				Toast.makeText(this, "Pestaña ${tabWebViews.size} creada", Toast.LENGTH_SHORT).show()
+			} else switchToTab(which - 1)
+		}.setNeutralButton("Cerrar actual") { _, _ ->
+			if (tabWebViews.size > 1) {
+				val rem = tabWebViews.removeAt(activeTabIndex)
+				webViewContainer.removeView(rem)
+				rem.stopLoading(); rem.destroy()
+				switchToTab((activeTabIndex - 1).coerceAtLeast(0))
+			} else Toast.makeText(this, "Debe quedar al menos 1 pestaña", Toast.LENGTH_SHORT).show()
+		}.setNegativeButton("Cerrar", null).show()
+	}
+
+	override fun onDestroy() {
+		tabWebViews.forEach { runCatching { it.stopLoading(); it.destroy() } }
+		tabWebViews.clear()
+		super.onDestroy()
+	}
 
     private fun applyGoogleSessionState(loadUrlAfter: Boolean) {
         val cm = CookieManager.getInstance()
@@ -435,7 +492,9 @@ webView.restoreState(b)!=null
             if (!rememberFileManager) prefs.edit().remove("saved_file_manager_pkg").apply()
             updateRememberLabel()
         }
-        findViewById<ImageButton>(R.id.btnQuickCamera).setOnClickListener {
+        findViewById<ImageButton>(R.id.btnReloadPage).setOnClickListener { webView.reload(); Toast.makeText(this, "Actualizando pestaña...", Toast.LENGTH_SHORT).show() }
+		btnTabs.setOnClickListener { showTabsManagerDialog() }
+		findViewById<ImageButton>(R.id.btnQuickCamera).setOnClickListener {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openSystemSelector(true)
             else cameraPermLauncher.launch(Manifest.permission.CAMERA)
         }
@@ -562,27 +621,58 @@ webView.restoreState(b)!=null
         }
     }
 
-    private fun showContextVaultDialog() {
-        val input = EditText(this).apply {
-            setText(prefs.getString("saved_context_prompt", ""))
-            hint = "Resumen o codigo para continuar en otra IA..."
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Mochila de Contexto")
-            .setView(input)
-            .setPositiveButton("Guardar y Copiar") { _, _ ->
-                val txt = input.text.toString()
-                prefs.edit().putString("saved_context_prompt", txt).apply()
-                val prompt = "Continua ayudandome con este proyecto basandote en el contexto previo:\n\n$txt"
-                val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                cb.setPrimaryClip(ClipData.newPlainText("AgentM Context", prompt))
-                Toast.makeText(this, "Contexto copiado", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Cerrar", null)
-            .show()
-    }
+	private fun showContextVaultDialog() {
+		val input = EditText(this).apply {
+			setText("Extrayendo resumen tecnico del chat...")
+			setTextColor(Color.WHITE)
+			minLines = 8; maxLines = 14
+		}
+		val js = "(function(){try{var els=document.querySelectorAll('article,[data-message-author-role],.conversation-turn,.message-content,main p,main pre');var out=[];els.forEach(function(e){var tx=(e.innerText||'').trim();if(tx.length>15&&out.indexOf(tx)===-1)out.push(tx);});if(!out.length)out=[(document.body.innerText||'').trim()];return out.slice(-12).join('\n---\n').slice(0,4500);}catch(e){return '';}})()"
+		webView.evaluateJavascript(js) { raw ->
+			val clean = raw?.trim()?.removeSurrounding("\"")?.replace("\n", "
+")?.replace("\"", "\"") ?: ""
+			val date = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+			val summary = if (clean.length > 20) "=== RESUMEN TECNICO DEL TEMA ($date) ===
+Agente: ${selectedAgent.name}
+URL: ${webView.url ?: selectedAgent.targetUrl}
+
+CONTENIDO Y AVANCES DEL CHAT:
+$clean" else prefs.getString("saved_context_prompt", "") ?: ""
+			input.setText(summary)
+		}
+		AlertDialog.Builder(this).setTitle("Mochila de Contexto (Tema)").setView(input)
+			.setPositiveButton("Guardar y Copiar") { _, _ ->
+				val txt = input.text.toString().trim()
+				val stamp = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+				val prev = prefs.getString("saved_themes_hist", "") ?: ""
+				val entry = "[$stamp - ${selectedAgent.name}]
+$txt"
+				val updated = (listOf(entry) + prev.split("
+===TEMA===
+").filter { it.isNotBlank() }).take(15).joinToString("
+===TEMA===
+")
+				prefs.edit().putString("saved_context_prompt", txt).putString("saved_themes_hist", updated).apply()
+				val prompt = "Continua ayudandome con este proyecto basandote en el contexto previo:
+
+$txt"
+				val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+				cb.setPrimaryClip(ClipData.newPlainText("AgentM Context", prompt))
+				Toast.makeText(this, "Tema guardado y copiado", Toast.LENGTH_SHORT).show()
+			}.setNeutralButton("Temas guardados") { _, _ ->
+				val list = (prefs.getString("saved_themes_hist", "") ?: "").split("
+===TEMA===
+").filter { it.isNotBlank() }
+				if (list.isEmpty()) Toast.makeText(this, "Aun no hay temas guardados", Toast.LENGTH_SHORT).show()
+				else AlertDialog.Builder(this).setTitle("Recuperar tema guardado").setItems(list.map { it.lines().take(2).joinToString(" - ").take(55) }.toTypedArray()) { _, i ->
+					val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+					cb.setPrimaryClip(ClipData.newPlainText("AgentM Context", "Continua ayudandome con este proyecto basandote en el contexto previo:
+
+${list[i]}"))
+					Toast.makeText(this, "Tema recuperado y copiado", Toast.LENGTH_SHORT).show()
+				}.show()
+			}.setNegativeButton("Cerrar", null).show()
+	}
 
     private fun showEditUrlDialog(agent: AiAgentOption) {
         val input = EditText(this).apply {
@@ -626,13 +716,14 @@ webView.restoreState(b)!=null
     }
 
     private fun syncTermuxFolders(base: String) {
-        val dir = getExternalFilesDir(null) ?: filesDir
-        val out = File(dir, "termux_repos.txt")
-        runCatching { if (out.exists()) out.delete(); out.createNewFile() }
-        sendCommandToTermux("ls -1d /data/data/com.termux/files/home/*/ 2>/dev/null | xargs -n1 basename > ${out.absolutePath}", true)
-        Toast.makeText(this, "Leyendo carpetas de Termux...", Toast.LENGTH_SHORT).show()
-        webView.postDelayed({ showScannedTermuxFolders(base, out) }, 900L)
-    }
+		val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).apply { mkdirs() }
+		val out = File(dir, "termux_repos.txt")
+		runCatching { if (out.exists()) out.delete() }
+		val cmd = "for d in /data/data/com.termux/files/home/*/.git; do [ -d "\"$d"\" ] && basename $(dirname "\"$d"\"); done > ${out.absolutePath}"
+		sendCommandToTermux(cmd, true)
+		Toast.makeText(this, "Escaneando repositorios en Termux...", Toast.LENGTH_SHORT).show()
+		webView.postDelayed({ showScannedTermuxFolders(base, out) }, 1800L)
+	}
 
     private fun showScannedTermuxFolders(base: String, out: File) {
         val found = runCatching {

@@ -55,75 +55,10 @@
             app:tint="@color/white_soft" />
         </LinearLayout>
 
-        <WebView
-            android:id="@+id/aiWebView"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:background="@color/oled_black" />
+        <FrameLayout android:id="@+id/webViewContainer" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@color/oled_black" />
         <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border_subtle" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:paddingHorizontal="3dp"
-            android:background="@color/oled_black">
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_weight="1"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:paddingHorizontal="4dp"
-                android:background="@color/card_dark">
-
-                <ImageButton android:id="@+id/btnOpenDrawer" android:layout_width="26dp" android:layout_height="26dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@android:drawable/ic_menu_sort_by_size" app:tint="@color/white_soft" /><LinearLayout android:id="@+id/btnSelectAgent" android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="2dp"><TextView android:id="@+id/tvActiveAgent" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Gemini Chat" android:textColor="@color/white_soft" android:textSize="11sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" /><TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text=" v" android:textColor="@color/muted_text" android:textSize="10sp" /></LinearLayout><LinearLayout android:layout_width="wrap_content" android:layout_height="28dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="2dp" android:layout_marginEnd="2dp" android:background="@color/card_dark"><TextView android:id="@+id/tvGoogleStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Invitado" android:textColor="@color/accent_blue" android:textSize="9sp" android:textStyle="bold" /><androidx.appcompat.widget.SwitchCompat android:id="@+id/switchGoogleAccount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:scaleX="0.72" android:scaleY="0.72" android:checked="true" /></LinearLayout>
-                <LinearLayout
-                    android:id="@+id/btnRememberManager"
-                    android:layout_width="wrap_content"
-                    android:layout_height="28dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:paddingHorizontal="6dp">
-
-                    <TextView
-                        android:id="@+id/tvRememberCheck"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="[ ] Recordar"
-                        android:textColor="@color/muted_text"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <ImageButton android:id="@+id/btnQuickCamera" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginStart="3dp" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Camara" android:src="@android:drawable/ic_menu_camera" app:tint="@color/accent_blue" />
-        <Button
-                android:id="@+id/btnContextVault"
-                android:layout_width="wrap_content"
-                android:layout_height="38dp"
-                android:text="Tema"
-                android:textSize="11sp"
-                android:textAllCaps="false"
-                android:textColor="@color/white_soft"
-                android:backgroundTint="@color/card_dark"
-                android:layout_marginStart="4dp" />
-
-            <Button
-                android:id="@+id/btnTermuxAuto" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="0dp" android:paddingHorizontal="6dp" android:text="Auto ON" android:textSize="10sp" android:textStyle="bold" android:textAllCaps="false" android:textColor="@color/accent_blue" android:backgroundTint="@color/card_dark" android:layout_marginStart="4dp" /><Button android:id="@+id/btnTermuxGit"
-                android:layout_width="wrap_content"
-                android:layout_height="38dp"
-                android:text=">_ Agent"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:textAllCaps="false"
-                android:textColor="@color/oled_black"
-                android:backgroundTint="@color/accent_blue"
-                android:layout_marginStart="4dp" />
-        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="38dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="2dp" android:background="@color/oled_black"><LinearLayout android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="2dp" android:background="@color/card_dark"><ImageButton android:id="@+id/btnOpenDrawer" android:layout_width="20dp" android:layout_height="20dp" android:padding="2dp" android:scaleType="fitCenter" android:background="?attr/selectableItemBackgroundBorderless" android:src="@android:drawable/ic_menu_sort_by_size" app:tint="@color/white_soft" /><LinearLayout android:id="@+id/btnSelectAgent" android:layout_width="0dp" android:layout_height="26dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="2dp"><TextView android:id="@+id/tvActiveAgent" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Gemini" android:textColor="@color/white_soft" android:textSize="9sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" /><TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text=" v" android:textColor="@color/muted_text" android:textSize="8sp" /></LinearLayout><LinearLayout android:layout_width="wrap_content" android:layout_height="24dp" android:orientation="horizontal" android:gravity="center_vertical"><TextView android:id="@+id/tvGoogleStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Invitado" android:textColor="@color/accent_blue" android:textSize="8sp" android:textStyle="bold" /><androidx.appcompat.widget.SwitchCompat android:id="@+id/switchGoogleAccount" android:layout_width="34dp" android:layout_height="22dp" android:scaleX="0.58" android:scaleY="0.58" android:checked="true" /></LinearLayout><LinearLayout android:id="@+id/btnRememberManager" android:layout_width="wrap_content" android:layout_height="24dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="2dp"><TextView android:id="@+id/tvRememberCheck" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="[ ] Rec" android:textColor="@color/muted_text" android:textSize="8sp" android:textStyle="bold" /></LinearLayout></LinearLayout><ImageButton android:id="@+id/btnQuickCamera" android:layout_width="22dp" android:layout_height="22dp" android:padding="2dp" android:scaleType="fitCenter" android:layout_marginStart="2dp" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Camara" android:src="@android:drawable/ic_menu_camera" app:tint="@color/accent_blue" /><Button android:id="@+id/btnContextVault" android:layout_width="wrap_content" android:layout_height="32dp" android:minWidth="0dp" android:paddingHorizontal="4dp" android:text="Tema" android:textSize="9sp" android:textAllCaps="false" android:textColor="@color/white_soft" android:backgroundTint="@color/card_dark" android:layout_marginStart="2dp" /><Button android:id="@+id/btnTermuxAuto" android:layout_width="wrap_content" android:layout_height="32dp" android:minWidth="0dp" android:paddingHorizontal="4dp" android:text="Auto ON" android:textSize="9sp" android:textStyle="bold" android:textAllCaps="false" android:textColor="@color/accent_blue" android:backgroundTint="@color/card_dark" android:layout_marginStart="2dp" /><Button android:id="@+id/btnTermuxGit" android:layout_width="wrap_content" android:layout_height="32dp" android:minWidth="0dp" android:paddingHorizontal="4dp" android:text=">_ Agent" android:textSize="9sp" android:textStyle="bold" android:textAllCaps="false" android:textColor="@color/oled_black" android:backgroundTint="@color/accent_blue" android:layout_marginStart="2dp" /><ImageButton android:id="@+id/btnReloadPage" android:layout_width="22dp" android:layout_height="22dp" android:padding="2dp" android:scaleType="fitCenter" android:layout_marginStart="2dp" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Actualizar" android:src="@android:drawable/ic_popup_sync" app:tint="@color/accent_blue" /><Button android:id="@+id/btnTabs" android:layout_width="wrap_content" android:layout_height="32dp" android:minWidth="0dp" android:paddingHorizontal="5dp" android:text="+1" android:textSize="9sp" android:textStyle="bold" android:textAllCaps="false" android:textColor="@color/white_soft" android:backgroundTint="@color/card_dark" android:layout_marginStart="2dp" /></LinearLayout>
     </LinearLayout>
 
     <LinearLayout
