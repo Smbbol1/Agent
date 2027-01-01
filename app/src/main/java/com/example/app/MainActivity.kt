@@ -181,7 +181,7 @@ class MainActivity : AppCompatActivity() {
         btnTermuxGit = findViewById(R.id.btnTermuxGit)
         btnTermuxAuto = findViewById(R.id.btnTermuxAuto)
         updateTermuxAutoLabel()
-        updateTermuxFolderLabel()
+        updateTermuxFolderLabel(); navigateTermuxToFolder(currentRepoPath())
 
         switchGoogleAccount.isChecked = googleAccountOn
         updateGoogleStatusLabel()
@@ -678,20 +678,21 @@ webView.restoreState(b)!=null
     private fun updateTermuxAutoLabel() { btnTermuxAuto.text = if (termuxAutoPaste) "Auto ON" else "Auto OFF"; btnTermuxAuto.setTextColor(ContextCompat.getColor(this, if (termuxAutoPaste) R.color.accent_blue else R.color.muted_text)) }
 
 
-    private fun updateTermuxFolderLabel() {
+    private fun updateTermuxFolderLabel(); navigateTermuxToFolder(currentRepoPath()) {
         val name = currentRepoPath().trimEnd('/').substringAfterLast('/').ifEmpty { "Agent" }
         btnTermuxGit.text = ">_ $name"
     }
 
+    private fun navigateTermuxToFolder(folderPath: String) { val r64 = android.util.Base64.encodeToString(folderPath.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP); val cmd = "DIR=$(echo '$r64' | base64 -d); mkdir -p \"$DIR\" && cd \"$DIR\" && if command -v tmux >/dev/null 2>&1; then if tmux has-session 2>/dev/null; then tmux send-keys -t 0 \"cd '$DIR' && clear\" Enter; else tmux new-session -d -s main -c \"$DIR\"; fi; fi"; sendCommandToTermux(cmd, true) }
     private fun showQuickRepoPicker() {
         val base = "/data/data/com.termux/files/home"
         val saved = prefs.getString("repo_history", "Agent,Fulguris,HeliBoard") ?: "Agent"
         val list = saved.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct().toMutableList()
         val opts = list.map { "Carpeta: $it" } + listOf("+ Escribir otra carpeta...")
-        AlertDialog.Builder(this).setTitle("Destino Termux (${currentRepoPath().substringAfterLast('/')})").setPositiveButton("Escanear carpetas Termux (~)") { _, _ -> syncTermuxFolders(base) }.setNeutralButton("Gestor de archivos") { _, _ -> onFolderPickedCallback = { path -> prefs.edit().putString("termux_repo_root", path).apply(); updateTermuxFolderLabel() }; folderTreeLauncher.launch(null) }.setItems(opts.toTypedArray()) { _, w ->
+        AlertDialog.Builder(this).setTitle("Destino Termux (${currentRepoPath().substringAfterLast('/')})").setPositiveButton("Escanear carpetas Termux (~)") { _, _ -> syncTermuxFolders(base) }.setNeutralButton("Gestor de archivos") { _, _ -> onFolderPickedCallback = { path -> prefs.edit().putString("termux_repo_root", path).apply(); updateTermuxFolderLabel(); navigateTermuxToFolder(currentRepoPath()) }; folderTreeLauncher.launch(null) }.setItems(opts.toTypedArray()) { _, w ->
             if (w < list.size) {
                 prefs.edit().putString("termux_repo_root", "$base/${list[w]}").apply()
-                updateTermuxFolderLabel()
+                updateTermuxFolderLabel(); navigateTermuxToFolder(currentRepoPath())
             } else showNewFolderInput(base, list)
         }.show()
     }
@@ -713,7 +714,7 @@ webView.restoreState(b)!=null
         }.getOrElse { emptyList() }
         if (found.isEmpty()) { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + packageName))); Toast.makeText(this, "Activa Acceso a todos los archivos para AgentM", Toast.LENGTH_LONG).show(); return }; val st = if (!out.exists()) "Termux no genero el archivo (revisa allow-external-apps)" else "0 carpetas .git en home (bytes=" + out.length() + ")"; reportLiveError(st); return }
         prefs.edit().putString("repo_history", found.joinToString(",")).apply()
-        AlertDialog.Builder(this).setTitle("Carpetas en Termux (${found.size})").setItems(found.toTypedArray()) { _, w -> prefs.edit().putString("termux_repo_root", "$base/${found[w]}").apply(); updateTermuxFolderLabel(); Toast.makeText(this, "Carpeta activa: ${found[w]}", Toast.LENGTH_SHORT).show() }.setNegativeButton("Cerrar", null).show()
+        AlertDialog.Builder(this).setTitle("Carpetas en Termux (${found.size})").setItems(found.toTypedArray()) { _, w -> prefs.edit().putString("termux_repo_root", "$base/${found[w]}").apply(); updateTermuxFolderLabel(); navigateTermuxToFolder(currentRepoPath()); Toast.makeText(this, "Carpeta activa: ${found[w]}", Toast.LENGTH_SHORT).show() }.setNegativeButton("Cerrar", null).show()
     }
 
     private fun showNewFolderInput(base: String, list: MutableList<String>) {
@@ -723,7 +724,7 @@ webView.restoreState(b)!=null
             if (n.isNotEmpty()) {
                 if (!list.contains(n)) list.add(0, n)
                 prefs.edit().putString("repo_history", list.joinToString(",")).putString("termux_repo_root", "$base/$n").apply()
-                updateTermuxFolderLabel()
+                updateTermuxFolderLabel(); navigateTermuxToFolder(currentRepoPath())
             }
         }.setNegativeButton("Cancelar", null).show()
     }
