@@ -700,10 +700,10 @@ webView.restoreState(b)!=null
 		val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).apply { mkdirs() }
 		val out = File(dir, "termux_repos.txt")
 		runCatching { if (out.exists()) out.delete() }
-		val cmd = "find /data/data/com.termux/files/home -maxdepth 2 -mindepth 2 -type d -name .git -exec dirname {} ; | xargs -n1 basename > ${out.absolutePath}"
+		val cmd = "ls -d /data/data/com.termux/files/home/*/.git 2>/dev/null | xargs -n1 dirname 2>/dev/null | xargs -n1 basename 2>/dev/null > ${out.absolutePath}"
 		sendCommandToTermux(cmd, true)
 		Toast.makeText(this, "Escaneando repositorios en Termux...", Toast.LENGTH_SHORT).show()
-		webView.postDelayed({ showScannedTermuxFolders(base, out) }, 1800L)
+		webView.postDelayed({ showScannedTermuxFolders(base, out) }, 2500L)
 	}
 
     private fun showScannedTermuxFolders(base: String, out: File) {
@@ -711,7 +711,7 @@ webView.restoreState(b)!=null
             if (out.exists() && out.canRead()) out.readLines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             else emptyList()
         }.getOrElse { emptyList() }
-        if (found.isEmpty()) { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + packageName))); Toast.makeText(this, "Activa Acceso a todos los archivos para AgentM", Toast.LENGTH_LONG).show(); return }; reportLiveError("No se leyeron carpetas de Termux. Verifica permiso Termux."); return }
+        if (found.isEmpty()) { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + packageName))); Toast.makeText(this, "Activa Acceso a todos los archivos para AgentM", Toast.LENGTH_LONG).show(); return }; val st = if (!out.exists()) "Termux no genero el archivo (revisa allow-external-apps)" else "0 carpetas .git en home (bytes=" + out.length() + ")"; reportLiveError(st); return }
         prefs.edit().putString("repo_history", found.joinToString(",")).apply()
         AlertDialog.Builder(this).setTitle("Carpetas en Termux (${found.size})").setItems(found.toTypedArray()) { _, w -> prefs.edit().putString("termux_repo_root", "$base/${found[w]}").apply(); updateTermuxFolderLabel(); Toast.makeText(this, "Carpeta activa: ${found[w]}", Toast.LENGTH_SHORT).show() }.setNegativeButton("Cerrar", null).show()
     }
