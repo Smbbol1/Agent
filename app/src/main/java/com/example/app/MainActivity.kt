@@ -623,46 +623,32 @@ webView.restoreState(b)!=null
 
 	private fun showContextVaultDialog() {
 		val input = EditText(this).apply { setText("Extrayendo resumen tecnico del chat..."); setTextColor(Color.WHITE); minLines = 8; maxLines = 14 }
-		val js = "(function(){try{var els=document.querySelectorAll('article,[data-message-author-role],.conversation-turn,.message-content,main p,main pre');var out=[];els.forEach(function(e){var tx=(e.innerText||'').trim();if(tx.length>15&&out.indexOf(tx)===-1)out.push(tx);});if(!out.length)out=[(document.body.innerText||'').trim()];return out.slice(-12).join('\n---\n').slice(0,4500);}catch(e){return '';}})()"
+		val js = "(function(){try{var els=document.querySelectorAll('article,[data-message-author-role],.conversation-turn,.message-content,main p,main pre');var out=[];els.forEach(function(e){var tx=(e.innerText||'').trim();if(tx.length>15&&out.indexOf(tx)===-1)out.push(tx);});if(!out.length)out=[(document.body.innerText||'').trim()];return out.slice(-12).join(' --- ').slice(0,4500);}catch(e){return '';}})()"
 		webView.evaluateJavascript(js) { raw ->
-			val clean = raw?.trim()?.removeSurrounding("\"")?.replace("\n", "
-")?.replace("\"", "\"") ?: ""
+			val clean = (raw ?: "").trim().trim(34.toChar()).replace(92.toChar().toString() + 34.toChar(), 34.toChar().toString())
 			val date = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
-			val summary = if (clean.length > 20) "=== RESUMEN TECNICO DEL TEMA ($date) ===
-Agente: ${selectedAgent.name}
-URL: ${webView.url ?: selectedAgent.targetUrl}
-
-CONTENIDO Y AVANCES DEL CHAT:
-$clean" else prefs.getString("saved_context_prompt", "") ?: ""
+			val nl = 10.toChar().toString()
+			val summary = if (clean.length > 20) "=== RESUMEN TECNICO DEL TEMA ($date) ===" + nl + "Agente: ${selectedAgent.name}" + nl + "URL: ${webView.url ?: selectedAgent.targetUrl}" + nl + nl + "CONTENIDO Y AVANCES DEL CHAT:" + nl + clean else prefs.getString("saved_context_prompt", "") ?: ""
 			input.setText(summary)
 		}
 		AlertDialog.Builder(this).setTitle("Mochila de Contexto (Tema)").setView(input).setPositiveButton("Guardar y Copiar") { _, _ ->
+			val nl = 10.toChar().toString(); val sep = nl + "===TEMA===" + nl
 			val txt = input.text.toString().trim()
 			val stamp = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
 			val prev = prefs.getString("saved_themes_hist", "") ?: ""
-			val entry = "[$stamp - ${selectedAgent.name}]
-$txt"
-			val updated = (listOf(entry) + prev.split("
-===TEMA===
-").filter { it.isNotBlank() }).take(15).joinToString("
-===TEMA===
-")
+			val entry = "[$stamp - ${selectedAgent.name}]" + nl + txt
+			val updated = (listOf(entry) + prev.split(sep).filter { it.isNotBlank() }).take(15).joinToString(sep)
 			prefs.edit().putString("saved_context_prompt", txt).putString("saved_themes_hist", updated).apply()
 			val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-			cb.setPrimaryClip(ClipData.newPlainText("AgentM Context", "Continua ayudandome con este proyecto basandote en el contexto previo:
-
-$txt"))
+			cb.setPrimaryClip(ClipData.newPlainText("AgentM Context", "Continua ayudandome con este proyecto basandote en el contexto previo:" + nl + nl + txt))
 			Toast.makeText(this, "Tema guardado y copiado", Toast.LENGTH_SHORT).show()
 		}.setNeutralButton("Temas guardados") { _, _ ->
-			val list = (prefs.getString("saved_themes_hist", "") ?: "").split("
-===TEMA===
-").filter { it.isNotBlank() }
+			val nl = 10.toChar().toString(); val sep = nl + "===TEMA===" + nl
+			val list = (prefs.getString("saved_themes_hist", "") ?: "").split(sep).filter { it.isNotBlank() }
 			if (list.isEmpty()) Toast.makeText(this, "Aun no hay temas guardados", Toast.LENGTH_SHORT).show()
 			else AlertDialog.Builder(this).setTitle("Recuperar tema guardado").setItems(list.map { it.lines().take(2).joinToString(" - ").take(55) }.toTypedArray()) { _, i ->
 				val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-				cb.setPrimaryClip(ClipData.newPlainText("AgentM Context", "Continua ayudandome con este proyecto basandote en el contexto previo:
-
-${list[i]}"))
+				cb.setPrimaryClip(ClipData.newPlainText("AgentM Context", "Continua ayudandome con este proyecto basandote en el contexto previo:" + nl + nl + list[i]))
 				Toast.makeText(this, "Tema recuperado y copiado", Toast.LENGTH_SHORT).show()
 			}.show()
 		}.setNegativeButton("Cerrar", null).show()
