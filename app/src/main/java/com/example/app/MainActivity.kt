@@ -699,7 +699,7 @@ webView.restoreState(b)!=null
 		val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).apply { mkdirs() }
 		val out = File(dir, "termux_repos.txt")
 		runCatching { if (out.exists()) out.delete() }
-		val cmd = "for d in /data/data/com.termux/files/home/*/.git; do [ -d '$d' ] && basename $(dirname '$d'); done > ${out.absolutePath}"
+		val cmd = "find /data/data/com.termux/files/home -maxdepth 2 -mindepth 2 -type d -name .git -exec dirname {} ; | xargs -n1 basename > ${out.absolutePath}"
 		sendCommandToTermux(cmd, true)
 		Toast.makeText(this, "Escaneando repositorios en Termux...", Toast.LENGTH_SHORT).show()
 		webView.postDelayed({ showScannedTermuxFolders(base, out) }, 1800L)
