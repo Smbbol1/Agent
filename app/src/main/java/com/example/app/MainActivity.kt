@@ -711,7 +711,7 @@ webView.restoreState(b)!=null
             if (out.exists() && out.canRead()) out.readLines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             else emptyList()
         }.getOrElse { emptyList() }
-        if (found.isEmpty()) { reportLiveError("No se leyeron carpetas de Termux. Verifica permiso Termux."); return }
+        if (found.isEmpty()) { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + packageName))); Toast.makeText(this, "Activa Acceso a todos los archivos para AgentM", Toast.LENGTH_LONG).show(); return }; reportLiveError("No se leyeron carpetas de Termux. Verifica permiso Termux."); return }
         prefs.edit().putString("repo_history", found.joinToString(",")).apply()
         AlertDialog.Builder(this).setTitle("Carpetas en Termux (${found.size})").setItems(found.toTypedArray()) { _, w -> prefs.edit().putString("termux_repo_root", "$base/${found[w]}").apply(); updateTermuxFolderLabel(); Toast.makeText(this, "Carpeta activa: ${found[w]}", Toast.LENGTH_SHORT).show() }.setNegativeButton("Cerrar", null).show()
     }
